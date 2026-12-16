@@ -2,7 +2,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { photoFromBase64, photoToBase64, removePhoto } from './photos';
 
 export const BACKUP_FORMAT = 'habbit-backup';
-export const BACKUP_VERSION = 1;
+/** 2: checks carry alert_custom and alert_leads. Older backups are still read. */
+export const BACKUP_VERSION = 2;
 
 /** The tables written to a backup, in an order that satisfies their references on import. */
 const TABLES = ['people', 'groups', 'person_groups', 'fields', 'field_values', 'clocks', 'settings'] as const;
@@ -57,7 +58,7 @@ export function parseBackup(text: string): ParseResult {
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const summary = [
     count(b.tables.people.length, 'person', 'people'),
-    count(b.tables.clocks.length, 'clock', 'clocks'),
+    count(b.tables.clocks.length, 'check', 'checks'),
     count(b.tables.groups.length, 'group', 'groups'),
   ].join(', ');
   return { ok: true, backup: { ...(b as Backup), photos: b.photos ?? {} }, summary };
@@ -78,6 +79,8 @@ export async function restoreBackup(db: SQLiteDatabase, backup: Backup): Promise
       for (const original of backup.tables[t]) {
         const row = { ...original };
         if (t === 'people') row.photo_uri = photoUris.get(String(row.id)) ?? null;
+        // A backup from before checks could follow the usual alerts: one with its own alert keeps it.
+        if (t === 'clocks' && !('alert_custom' in row)) row.alert_custom = row.alert_enabled ? 1 : 0;
         const columns = Object.keys(row);
         if (!columns.every((c) => /^[a-z_]+$/.test(c))) throw new Error('Unexpected column in backup');
         await db.runAsync(

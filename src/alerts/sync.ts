@@ -74,8 +74,8 @@ async function syncOnce(db: SQLiteDatabase): Promise<void> {
         personId: c.personId,
         name: fullName(c),
         clock: c.clock,
-        alertEnabled: c.alertEnabled,
-        alertLeadDays: c.alertLeadDays,
+        // A check without an alert of its own follows the default from Settings.
+        alertLeads: c.alertCustom ? c.alertLeads : settings.alerts.checkLeads,
       })),
       holidays,
       settings: settings.alerts,

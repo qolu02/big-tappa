@@ -73,20 +73,25 @@ describe('planAlerts', () => {
     previous: null,
     ...over,
   });
-  const withClock = (c: Clock, alertEnabled = true, alertLeadDays = 0) => ({
+  const withClock = (c: Clock, alertLeads: number[] = [0]) => ({
     ...empty,
-    clocks: [{ personId: 'p1', name: 'Ana', clock: c, alertEnabled, alertLeadDays }],
+    clocks: [{ personId: 'p1', name: 'Ana', clock: c, alertLeads }],
   });
 
   test('clocks are silent unless the alert is turned on', () => {
-    expect(planAlerts(withClock(clock(), false), at(2026, 1, 2))).toHaveLength(0);
+    expect(planAlerts(withClock(clock(), []), at(2026, 1, 2))).toHaveLength(0);
   });
 
   test('a clock alerts on its due day, or earlier with a lead time', () => {
-    expect(planAlerts(withClock(clock()), at(2026, 1, 2))[0].fireAt).toEqual(at(2026, 1, 22, 9));
-    const early = planAlerts(withClock(clock(), true, 2), at(2026, 1, 2))[0];
-    expect(early.fireAt).toEqual(at(2026, 1, 20, 9));
-    expect(early.body).toBe('Due in 2 days');
+    expect(planAlerts(withClock(clock()), at(2026, 1, 2))[0].fireAt).toEqual(at(2026, 1, 21, 9));
+    const early = planAlerts(withClock(clock(), [2]), at(2026, 1, 2))[0];
+    expect(early.fireAt).toEqual(at(2026, 1, 19, 9));
+    expect(early.body).toBe('In 2 days');
+  });
+
+  test('a clock can alert several times, but never with notice as long as its period', () => {
+    const fires = planAlerts(withClock(clock(), [0, 7, 21, 30]), at(2026, 1, 2)).map((a) => a.fireAt);
+    expect(fires).toEqual([at(2026, 1, 14, 9), at(2026, 1, 21, 9)]);
   });
 
   test('an overdue clock does not nag', () => {
@@ -95,7 +100,7 @@ describe('planAlerts', () => {
 
   test('a satisfied clock alerts for the cycle after this one', () => {
     const alerts = planAlerts(withClock(clock({ satisfiedOn: '2026-01-05' })), at(2026, 1, 6));
-    expect(alerts[0].fireAt).toEqual(at(2026, 2, 12, 9));
+    expect(alerts[0].fireAt).toEqual(at(2026, 2, 11, 9));
   });
 
   test('the plan is nearest-first and capped under the alarm limit', () => {

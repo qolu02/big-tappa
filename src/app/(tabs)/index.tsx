@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import Animated, { Easing, LinearTransition } from 'react-native-reanimated';
 import {
   type ClockRow,
   type NameMode,
@@ -13,25 +14,21 @@ import {
   setSetting,
 } from '../../db/repo';
 import { changed, useQuery } from '../../db/store';
-import {
-  NO_TAPS,
-  type TapMemory,
-  UNDO_WINDOW_MS,
-  checkIn,
-  fractionRemaining,
-  normalize,
-  sortByUrgency,
-  stateOf,
-  tapIntent,
-  timeLabel,
-  undo,
-} from '../../domain/clock';
+import { fractionRemaining, normalize, sortByUrgency, stateOf, timeLabel } from '../../domain/clock';
 import { toDay } from '../../domain/days';
+import { DEFAULT_CLOCK_CHOICES } from '../../ui/ClockConfig';
 import { ClockRing } from '../../ui/ClockRing';
-import { Avatar, Button, Chip, useTheme } from '../../ui/kit';
+import { useCheckTap } from '../../ui/useCheckTap';
+import { Avatar, Button, Chip, Empty, Header, Icon, IconButton, Screen, Sheet, Slider, Txt, radius, useTheme } from '../../ui/kit';
 
 const NAME_MODES: NameMode[] = ['off', 'first', 'full'];
 const NAME_LABEL: Record<NameMode, string> = { off: 'Names off', first: 'First name', full: 'Full name' };
+/** How many clocks can sit in a row: the zoom slider runs between these. */
+/** A check glides to its new place when the order changes, and the others slide over to make room. */
+const GLIDE = LinearTransition.duration(460).easing(Easing.inOut(Easing.cubic));
+const FEWEST = 3;
+const MOST = 7;
+const SIDE = 8;
 
 /** The current time, refreshed every minute so rings and labels keep moving. */
 function useNow(): Date {
@@ -52,12 +49,13 @@ export default function ClocksScreen() {
   const settings = useQuery(getSettings);
   const people = useQuery(listPeople);
   const [adding, setAdding] = useState(false);
-  const [undoFor, setUndoFor] = useState<string | null>(null);
-  const taps = useRef(new Map<string, TapMemory>());
-  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { tap, isHeld, current, justChanged } = useCheckTap();
 
-  const columns = width >= 600 ? 4 : 3;
-  const cell = Math.floor((width - 24) / columns);
+  // The zoom slider picks how many clocks sit in a row; a clock is sized to whatever share of this screen that is.
+  // While the slider is being dragged the grid follows it, and the choice is stored when it is let go.
+  const [zooming, setZooming] = useState<number | null>(null);
+  const columns = Math.max(FEWEST, Math.min(MOST, zooming ?? settings?.clockList.columns ?? 5));
+  const cell = Math.floor((width - SIDE * 2) / columns);
   const nameMode = settings?.clockList.nameMode ?? 'first';
   const showTime = settings?.clockList.showTime ?? true;
 
@@ -70,154 +68,154 @@ export default function ClocksScreen() {
   }, [clocks, now, db]);
 
   const sorted = useMemo(
-    () => sortByUrgency((clocks ?? []).map((c) => ({ ...c, name: fullName(c) })), now),
-    [clocks, now],
+    () => sortByUrgency((clocks ?? []).map((c) => ({ ...current(c), name: fullName(c) })), now),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clocks, now, current],
   );
 
-  const showUndo = (personId: string | null) => {
-    if (undoTimer.current) clearTimeout(undoTimer.current);
-    setUndoFor(personId);
-    if (personId) undoTimer.current = setTimeout(() => setUndoFor(null), UNDO_WINDOW_MS);
-  };
-
-  const onTap = async (row: ClockRow) => {
-    const at = new Date();
-    const memory = taps.current.get(row.personId) ?? NO_TAPS;
-
-    if (undoFor === row.personId) {
-      // The undo arrow is showing and was pressed: put things back. The next tap is intentional.
-      await saveClock(db, row.personId, undo(row.clock), row);
-      taps.current.set(row.personId, { checkedInAt: null, afterUndo: true });
-      showUndo(null);
-      changed();
-      return;
-    }
-    if (tapIntent(memory, at.getTime()) === 'offerUndo' && row.clock.previous) {
-      // A second tap right after a check-in: offer undo instead of acting.
-      showUndo(row.personId);
-      return;
-    }
-    await saveClock(db, row.personId, checkIn(row.clock, at), row);
-    taps.current.set(row.personId, { checkedInAt: at.getTime(), afterUndo: false });
-    showUndo(null);
+  const setList = async (patch: { nameMode?: NameMode; showTime?: boolean; columns?: number }) => {
+    await setSetting(db, 'clockList', { nameMode, showTime, columns, ...patch });
     changed();
   };
 
-  const setList = async (next: { nameMode: NameMode; showTime: boolean }) => {
-    await setSetting(db, 'clockList', next);
-    changed();
-  };
-
+  /** Start a clock with the usual choices and stay here; it can be adjusted by holding it. */
   const startClock = async (personId: string) => {
     setAdding(false);
+    const c = DEFAULT_CLOCK_CHOICES;
     await saveClock(
       db,
       personId,
-      {
-        duration: { amount: 3, unit: 'weeks' },
-        mode: 'stayGray',
-        cycleStart: toDay(new Date()),
-        satisfiedOn: null,
-        previous: null,
-      },
-      { alertEnabled: false, alertLeadDays: 0 },
+      { duration: { amount: c.amount, unit: c.unit }, mode: c.mode, cycleStart: toDay(new Date()), satisfiedOn: null, previous: null },
+      { alertCustom: c.alertCustom, alertLeads: c.alertLeads },
     );
     changed();
-    router.push(`/clock/${personId}`);
+  };
+
+  const newPerson = () => {
+    setAdding(false);
+    router.push('/person/new?clock=1');
   };
 
   const withoutClock = (people ?? []).filter((p) => !p.hasClock);
 
   return (
-    <View style={{ flex: 1 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 }}>
-        <Chip
-          label={NAME_LABEL[nameMode]}
-          icon="text-outline"
-          selected={nameMode !== 'off'}
-          onPress={() =>
-            setList({ nameMode: NAME_MODES[(NAME_MODES.indexOf(nameMode) + 1) % NAME_MODES.length], showTime })
-          }
-        />
-        <Chip
-          label="Time"
-          icon="hourglass-outline"
-          selected={showTime}
-          onPress={() => setList({ nameMode, showTime: !showTime })}
-        />
-        <View style={{ flex: 1 }} />
-        <Button label="Add" icon="add" kind="primary" onPress={() => setAdding(true)} />
-      </View>
+    <Screen>
+      <Header title="Checks" right={<IconButton icon="plus" kind="accent" label="Add a check" onPress={() => setAdding(true)} />} />
 
-      <FlatList
-        key={columns}
-        data={sorted}
-        numColumns={columns}
-        keyExtractor={(c) => c.personId}
-        contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 24 }}
-        ListEmptyComponent={
-          <Text style={{ color: t.muted, textAlign: 'center', marginTop: 60, paddingHorizontal: 30, lineHeight: 22 }}>
-            {clocks === undefined
-              ? ''
-              : 'No clocks yet. Add a person in the People tab, then tap Add here to start a clock for them.'}
-          </Text>
-        }
-        renderItem={({ item }) => {
-          const state = stateOf(item.clock, now);
-          return (
-            <Pressable
-              onPress={() => onTap(item)}
-              onLongPress={() => router.push(`/clock/${item.personId}`)}
-              style={{ width: cell, alignItems: 'center', paddingVertical: 10 }}>
-              <ClockRing
-                size={cell - 22}
-                state={state}
-                fraction={fractionRemaining(item.clock, now)}
-                photoUri={item.photoUri}
-                firstName={item.firstName}
-                lastName={item.lastName}
-                offerUndo={undoFor === item.personId}
-              />
-              {nameMode !== 'off' ? (
-                <Text numberOfLines={1} style={{ color: t.text, fontSize: 13, marginTop: 6, maxWidth: cell - 10 }}>
-                  {nameMode === 'full' ? fullName(item) : item.firstName}
-                </Text>
-              ) : null}
-              {showTime ? (
-                <Text style={{ color: state === 'overdue' ? t.danger : t.muted, fontSize: 12, marginTop: 2 }}>
-                  {timeLabel(item.clock, now)}
-                </Text>
-              ) : null}
-            </Pressable>
-          );
-        }}
-      />
-
-      <Modal visible={adding} animationType="slide" transparent onRequestClose={() => setAdding(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={() => setAdding(false)} />
-        <View style={{ backgroundColor: t.bg, maxHeight: '70%', padding: 16, paddingBottom: 28 }}>
-          <Text style={{ color: t.text, fontSize: 18, fontWeight: '700', marginBottom: 10 }}>Start a clock for…</Text>
-          <FlatList
-            data={withoutClock}
-            keyExtractor={(p) => p.id}
-            ListEmptyComponent={
-              <Text style={{ color: t.muted, paddingVertical: 20 }}>
-                {(people ?? []).length === 0
-                  ? 'Add someone in the People tab first.'
-                  : 'Everyone already has a clock.'}
-              </Text>
-            }
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() => startClock(item.id)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9 }}>
-                <Avatar photoUri={item.photoUri} firstName={item.firstName} lastName={item.lastName} size={40} />
-                <Text style={{ color: t.text, fontSize: 16 }}>{fullName(item)}</Text>
-              </Pressable>
-            )}
+      {sorted.length > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 }}>
+          <Chip
+            label={NAME_LABEL[nameMode]}
+            icon="text"
+            // One width for all three labels, so the chips beside it stay put as it cycles.
+            width={114}
+            selected={nameMode !== 'off'}
+            onPress={() => setList({ nameMode: NAME_MODES[(NAME_MODES.indexOf(nameMode) + 1) % NAME_MODES.length] })}
           />
+          <Chip label="Time left" icon="hourglass" selected={showTime} onPress={() => setList({ showTime: !showTime })} />
+          {/* Zoom: further right is closer in, so bigger clocks and fewer to a row. */}
+          <View style={{ flex: 1 }} />
+          <View style={{ width: 96 }}>
+            <Slider
+              label="Size"
+              value={FEWEST + MOST - columns}
+              min={FEWEST}
+              max={MOST}
+              onChange={(v) => setZooming(FEWEST + MOST - v)}
+              onDone={(v) => {
+                setZooming(null);
+                setList({ columns: FEWEST + MOST - v });
+              }}
+            />
+          </View>
         </View>
-      </Modal>
-    </View>
+      ) : null}
+
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SIDE, paddingTop: 6, paddingBottom: 28 }}>
+        {clocks !== undefined && sorted.length === 0 ? (
+          <Empty
+            icon="clock"
+            title="No checks yet"
+            action={<Button label="Add a check" icon="plus" kind="primary" onPress={() => setAdding(true)} />}
+          />
+        ) : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {sorted.map((item) => {
+            const state = stateOf(item.clock, now);
+            return (
+              // The one that was just tapped travels over the others. Nothing glides while the zoom is being dragged.
+              <Animated.View key={item.personId} layout={zooming === null ? GLIDE : undefined} style={{ zIndex: justChanged(item.personId) ? 1 : 0 }}>
+              <Pressable
+                onPress={() => tap(item)}
+                onLongPress={() => router.push(`/profile/${item.personId}`)}
+                accessibilityLabel={`${fullName(item)}, ${timeLabel(item.clock, now)}. Tap to check, hold to open.`}
+                style={{ width: cell, alignItems: 'center', paddingVertical: 8 }}>
+                <ClockRing
+                  size={cell - (columns > 5 ? 8 : 12)}
+                  state={state}
+                  fraction={fractionRemaining(item.clock, now)}
+                  photoUri={item.photoUri}
+                  firstName={item.firstName}
+                  lastName={item.lastName}
+                  color={item.avatarColor}
+                  icon={item.avatarIcon}
+                  seed={item.personId}
+                  hold={isHeld(item.personId)}
+                />
+                {/* A full name is two lines, first over last, and each shortens with an ellipsis on its own. */}
+                {nameMode !== 'off'
+                  ? [item.firstName, nameMode === 'full' ? item.lastName : ''].filter(Boolean).map((part, line) => (
+                      <Txt
+                        key={line}
+                        w="medium"
+                        size={columns > 5 ? 11 : 12.5}
+                        numberOfLines={1}
+                        style={{ marginTop: line ? 0 : 5, maxWidth: cell - 6, lineHeight: columns > 5 ? 11.5 : 13, includeFontPadding: false }}>
+                        {part}
+                      </Txt>
+                    ))
+                  : null}
+                {/* A finished check has no time left to show. */}
+                {showTime && state !== 'satisfied' ? (
+                  <Txt
+                    w={state === 'overdue' ? 'semibold' : 'regular'}
+                    size={columns > 5 ? 10 : 11.5}
+                    color={state === 'overdue' ? t.danger : t.muted}
+                    style={{ marginTop: nameMode === 'off' ? 5 : 0, lineHeight: columns > 5 ? 12 : 14 }}>
+                    {timeLabel(item.clock, now)}
+                  </Txt>
+                ) : null}
+              </Pressable>
+              </Animated.View>
+            );
+          })}
+        </View>
+      </ScrollView>
+
+      <Sheet visible={adding} onClose={() => setAdding(false)} title="Start a check">
+        <ScrollView>
+          {withoutClock.map((p) => (
+            <Pressable
+              key={p.id}
+              onPress={() => startClock(p.id)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }}>
+              <Avatar photoUri={p.photoUri} firstName={p.firstName} lastName={p.lastName} size={42} color={p.avatarColor} seed={p.id} icon={p.avatarIcon} shaded />
+              <Txt w="medium" size={16}>
+                {fullName(p)}
+              </Txt>
+            </Pressable>
+          ))}
+          <Pressable onPress={newPerson} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }}>
+            <View
+              style={{ width: 42, height: 42, borderRadius: radius.medium, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="plus" size={22} color={t.onAccent} />
+            </View>
+            <Txt w="semibold" size={16}>
+              Someone new
+            </Txt>
+          </Pressable>
+        </ScrollView>
+      </Sheet>
+    </Screen>
   );
 }

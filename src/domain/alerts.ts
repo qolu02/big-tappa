@@ -1,12 +1,14 @@
 import { Birthday, ageOn, nextBirthday } from './birthdays';
-import { Clock, dueDay, normalize, stateOf } from './clock';
-import { Day, addDays, addMonths, atTime, toDay } from './days';
+import { Clock, dueDay, nextStart, normalize, stateOf } from './clock';
+import { Day, addDays, addMonths, atTime, diffDays, toDay } from './days';
 
 export interface AlertSettings {
   /** Days before a birthday to alert; 0 means on the day. */
   birthdayLeads: number[];
   holidayAlerts: boolean;
   holidayLeads: number[];
+  /** Days before a check's period ends to alert, for checks without alerts of their own. Empty: none. */
+  checkLeads: number[];
   /** Time of day alerts fire. */
   hour: number;
   minute: number;
@@ -16,6 +18,7 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   birthdayLeads: [0, 7],
   holidayAlerts: true,
   holidayLeads: [0],
+  checkLeads: [],
   hour: 9,
   minute: 0,
 };
@@ -30,9 +33,8 @@ export interface AlertClock {
   personId: string;
   name: string;
   clock: Clock;
-  alertEnabled: boolean;
-  /** Days before the due day; 0 means on the due day. */
-  alertLeadDays: number;
+  /** Days before the due day to alert; 0 means on the due day. Empty: no alerts. */
+  alertLeads: number[];
 }
 
 export interface AlertHoliday {
@@ -105,22 +107,21 @@ export function planAlerts(
   }
 
   for (const c of clocks) {
-    if (!c.alertEnabled) continue;
+    if (c.alertLeads.length === 0) continue;
     const state = stateOf(c.clock, now);
-    if (state === 'overdue') continue; // one alert per cycle, no nagging while overdue
+    if (state === 'overdue') continue; // no nagging while overdue
     let clock = normalize(c.clock, now);
     if (state === 'satisfied') {
-      // Already checked in: the next alert belongs to the cycle that starts when this one ends.
-      clock = { ...clock, cycleStart: dueDay(clock), satisfiedOn: null };
+      // Already checked in: the next alerts belong to the cycle that starts when this one ends.
+      clock = { ...clock, cycleStart: nextStart(clock), satisfiedOn: null };
     }
     const due = dueDay(clock);
-    add(
-      `clock:${c.personId}:${due}`,
-      due,
-      c.alertLeadDays,
-      `Check in with ${c.name}`,
-      c.alertLeadDays === 0 ? 'Due today' : `Due ${inDays(c.alertLeadDays)}`,
-    );
+    const period = diffDays(clock.cycleStart, due) + 1;
+    for (const lead of new Set(c.alertLeads)) {
+      // Notice that is as long as the period itself, or longer, would come before the period had begun.
+      if (lead > 0 && lead >= period) continue;
+      add(`clock:${c.personId}:${due}:${lead}`, due, lead, `Check in with ${c.name}`, lead === 0 ? 'Today' : inDays(lead).replace(/^./, (l) => l.toUpperCase()));
+    }
   }
 
   out.sort((a, b) => a.fireAt.getTime() - b.fireAt.getTime());

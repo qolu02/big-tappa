@@ -1,9 +1,12 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { fullName, listGroups, listPeople } from '../../db/repo';
 import { useQuery } from '../../db/store';
-import { Avatar, Button, Chip, Input, useTheme } from '../../ui/kit';
+import { Avatar, Button, Chip, Empty, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
+import { font } from '../../ui/theme';
+
+const ROW = 72;
 
 export default function PeopleScreen() {
   const t = useTheme();
@@ -19,61 +22,89 @@ export default function PeopleScreen() {
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (people ?? []).filter(
-      (p) =>
-        (!activeGroup || p.groupIds.includes(activeGroup)) && (q === '' || fullName(p).toLowerCase().includes(q)),
+      (p) => (!activeGroup || p.groupIds.includes(activeGroup)) && (q === '' || fullName(p).toLowerCase().includes(q)),
     );
   }, [people, search, activeGroup]);
 
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 8 }}>
-        <Input value={search} onChangeText={setSearch} placeholder="Search" style={{ flex: 1 }} />
-        <Button label="Add" icon="add" kind="primary" onPress={() => router.push('/person/new')} />
-      </View>
+  const add = () => router.push('/person/new');
+  const none = people !== undefined && people.length === 0;
 
-      {(groups ?? []).length > 0 ? (
+  return (
+    <Screen>
+      <Header title="People" right={<IconButton icon="plus" kind="accent" label="Add a person" onPress={add} />} />
+
+      {!none ? (
+        <View style={{ paddingHorizontal: 14, paddingTop: 12 }}>
+          {/* One well holding the magnifier and the text side by side, so they always share a center line. */}
+          <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingLeft: 16, paddingRight: 6, borderRadius: radius.small, backgroundColor: t.sunk }, cut(t)]}>
+            <Icon name="search" size={18} color={t.accentInk} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search"
+              placeholderTextColor={t.hint}
+              selectionColor={t.accent}
+              style={{ flex: 1, height: 46, padding: 0, color: t.ink, fontFamily: search ? font.regular : font.hint, fontSize: search ? 16 : 14, textAlignVertical: 'center', includeFontPadding: false }}
+            />
+          </View>
+        </View>
+      ) : null}
+
+      {(groups ?? []).length > 0 && !none ? (
         <View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, paddingHorizontal: 12, paddingVertical: 10 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 14, paddingVertical: 10 }}>
             <Chip label="Everyone" selected={activeGroup === null} onPress={() => setGroupId(null)} />
             {(groups ?? []).map((g) => (
               <Chip key={g.id} label={g.name} selected={activeGroup === g.id} onPress={() => setGroupId(g.id)} />
             ))}
           </ScrollView>
         </View>
-      ) : null}
+      ) : (
+        <View style={{ height: 10 }} />
+      )}
 
       <FlatList
         data={shown}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 24, paddingTop: 4 }}
+        // Every row is the same height, so the list never has to guess and never jumps.
+        getItemLayout={(_data, index) => ({ length: ROW, offset: ROW * index, index })}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 24 }}
         ListEmptyComponent={
-          <Text style={{ color: t.muted, textAlign: 'center', marginTop: 60, paddingHorizontal: 30, lineHeight: 22 }}>
-            {people === undefined
-              ? ''
-              : people.length === 0
-                ? 'No one here yet. Tap Add to create your first person.'
-                : 'No one matches.'}
-          </Text>
+          none ? (
+            <Empty icon="people" title="No one here yet" action={<Button label="Add a person" icon="plus" kind="primary" onPress={add} />} />
+          ) : people === undefined ? undefined : (
+            <Txt color={t.muted} style={{ textAlign: 'center', marginTop: 40 }}>
+              No one matches.
+            </Txt>
+          )
         }
         renderItem={({ item }) => (
-          <Pressable
-            onPress={() => router.push(`/person/${item.id}`)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9 }}>
-            <Avatar photoUri={item.photoUri} firstName={item.firstName} lastName={item.lastName} size={46} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: t.text, fontSize: 16 }}>{fullName(item)}</Text>
-              {item.groupIds.length > 0 ? (
-                <Text numberOfLines={1} style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>
-                  {item.groupIds.map((id) => groupNames.get(id)).filter(Boolean).join(' · ')}
-                </Text>
-              ) : null}
-            </View>
-          </Pressable>
+          <View style={{ height: ROW, justifyContent: 'center' }}>
+            <Pressable
+              onPress={() => router.push(`/profile/${item.id}`)}
+              style={({ pressed }) => [
+                { height: ROW - 10, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.large, paddingLeft: 10, paddingRight: 12, backgroundColor: t.raised },
+                pop(t),
+                pressed && { transform: [{ translateY: 1 }] },
+              ]}>
+              <Avatar photoUri={item.photoUri} firstName={item.firstName} lastName={item.lastName} size={44} color={item.avatarColor} seed={item.id} icon={item.avatarIcon} shaded />
+              <View style={{ flex: 1 }}>
+                <Txt w="semibold" size={16} numberOfLines={1}>
+                  {fullName(item)}
+                </Txt>
+                {item.groupIds.length > 0 ? (
+                  <Txt size={13} color={t.muted} numberOfLines={1}>
+                    {item.groupIds.map((id) => groupNames.get(id)).filter(Boolean).join(' · ')}
+                  </Txt>
+                ) : null}
+              </View>
+              {item.hasClock ? <Icon name="clock" size={17} color={t.muted} /> : null}
+              <Icon name="forward" size={18} color={t.muted} />
+            </Pressable>
+          </View>
         )}
       />
-    </View>
+    </Screen>
   );
 }

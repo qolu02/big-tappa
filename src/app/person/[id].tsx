@@ -1,32 +1,122 @@
+import { type IconName, PREFAB_ICONS, readIcon } from '../../ui/icons';
+import { IconPicker } from '../../ui/IconPicker';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { keepPhoto, removePhoto } from '../../db/photos';
 import {
   type City,
   createGroup,
+  deleteClock,
   deletePerson,
+  getClock,
   getFieldValues,
   getPerson,
   listFields,
   listGroups,
   newId,
-  savePerson,
   saveClock,
+  savePerson,
 } from '../../db/repo';
 import { changed, useQuery } from '../../db/store';
 import { daysInMonth, toDay } from '../../domain/days';
+import { ordinal } from '../../domain/text';
+import { type Birthday, isDayText, isYearText } from '../../domain/birthdays';
+import { AVATAR_TONES, type ColorMode, type HSL, avatarColors, parseColor, toHex, toneFor } from '../../domain/theme';
+import { ColorEditor, ColorModePicker } from '../../ui/ColorEditor';
 import { CityPicker } from '../../ui/CityPicker';
-import { Avatar, Button, Chip, Input, Label, Note, styles, useTheme } from '../../ui/kit';
+import { type ClockChoices, ClockConfig, DEFAULT_CLOCK_CHOICES } from '../../ui/ClockConfig';
+import {
+  Avatar,
+  BottomBar,
+  Button,
+  Card,
+  Chip,
+  Divider,
+  Header,
+  Icon,
+  IconButton,
+  Input,
+  Line,
+  Screen,
+  Section,
+  Sheet,
+  Toggle,
+  Txt,
+  cut,
+  pop,
+  radius,
+  styles,
+  useTheme,
+} from '../../ui/kit';
+import { dialog } from '../../ui/dialog';
 
+/** The space between month columns on the birthday card. */
+const COL_GAP = 6;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** One round swatch in the palette row. The chosen one wears a ring. */
+function Swatch(props: { on: boolean; onPress: () => void; label: string; children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={props.onPress}
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      accessibilityState={{ selected: props.on }}
+      hitSlop={4}
+      style={[
+        { width: 36, height: 36, borderRadius: 18, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+        { borderColor: props.on ? t.ink : 'transparent' },
+      ]}>
+      <View style={{ width: 26, height: 26, borderRadius: 13, overflow: 'hidden' }}>{props.children}</View>
+    </Pressable>
+  );
+}
+
+/** How many letters fit beside a field's name before the value is given a line of its own. */
+const BESIDE = 22;
+
+/**
+ * A custom field: its name, a colon, and a box for the value. The box grows
+ * taller as the value does; a value too long to sit beside the name moves onto
+ * its own line under it. (Decided by length, so it cannot flicker between the two.)
+ */
+/** The name in front of a box on the details card. Every name takes the width of the widest, so the boxes line up. */
+function FieldName(props: { name: string; icon?: IconName; width: number; onWidth: (width: number) => void; free?: boolean }) {
+  const t = useTheme();
+  return (
+    <View
+      onLayout={(e) => props.onWidth(Math.ceil(e.nativeEvent.layout.width))}
+      style={[{ flexDirection: 'row', alignItems: 'center', gap: 6 }, props.free ? undefined : { minWidth: props.width, maxWidth: '40%' }]}>
+      {props.icon ? <Icon name={props.icon} size={16} color={t.accentInk} /> : null}
+      <Txt w="semibold" size={14} color={t.muted} numberOfLines={1} style={{ flexShrink: 1 }}>
+        {props.name}:
+      </Txt>
+    </View>
+  );
+}
+
+function Field(props: { name: string; icon?: IconName; value: string; onChange: (text: string) => void; width: number; onWidth: (width: number) => void }) {
+  const below = props.value.length > BESIDE || props.value.includes('\n');
+  return (
+    <View style={below ? { gap: 6 } : { flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <FieldName name={props.name} icon={props.icon} width={props.width} onWidth={below ? () => {} : props.onWidth} free={below} />
+      <Input value={props.value} onChangeText={props.onChange} multiline accessibilityLabel={props.name} style={below ? undefined : { flex: 1 }} />
+    </View>
+  );
+}
+
+/**
+ * One person, as a single form with a single Save. Their clock is set up right
+ * here too, so adding someone and starting their clock is one trip, not three.
+ */
 export default function PersonScreen() {
   const t = useTheme();
   const db = useSQLiteContext();
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; clock?: string }>();
   const isNew = params.id === 'new';
   const [id] = useState(() => (isNew ? newId() : params.id));
 
@@ -38,16 +128,35 @@ export default function PersonScreen() {
   const [lastName, setLastName] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [savedPhotoUri, setSavedPhotoUri] = useState<string | null>(null);
+  // The disc behind the initials. A new person gets one tone when the form opens, and it stays put while the name is typed.
+  const [avatarColor, setAvatarColor] = useState<string | null>(() => (isNew ? toneFor(id) : null));
+  const [avatarIcon, setAvatarIcon] = useState<string | null>(null);
+  const [pickingIcon, setPickingIcon] = useState(false);
+  const [mixing, setMixing] = useState<HSL | null>(null);
+  const [colorMode, setColorMode] = useState<ColorMode>('hex');
+  const [dayFocused, setDayFocused] = useState(false);
   const [month, setMonth] = useState<number | null>(null);
   const [dayText, setDayText] = useState('');
   const [yearText, setYearText] = useState('');
+  const [yearFocused, setYearFocused] = useState(false);
+  // The widest field name on the details card; every name is given this width.
+  const [nameWidth, setNameWidth] = useState(0);
+  const widen = useCallback((width: number) => setNameWidth((w) => Math.max(w, width)), []);
   const [notes, setNotes] = useState('');
   const [city, setCity] = useState<City | null>(null);
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [hasClock, setHasClock] = useState(false);
+  const [hadClock, setHadClock] = useState(false);
+  const [clockOn, setClockOn] = useState(isNew && params.clock === '1');
+  const [clock, setClock] = useState<ClockChoices>(DEFAULT_CLOCK_CHOICES);
   const [newGroup, setNewGroup] = useState('');
   const [pickingCity, setPickingCity] = useState(false);
+
+  // What the form looked like when it was last in step with the database.
+  const form = JSON.stringify([firstName, lastName, photoUri, avatarColor, avatarIcon, month, dayText, yearText, notes, city, groupIds, values, clockOn, clockOn ? clock : null]);
+  const clean = useRef<string | null>(null);
+  if (loaded && clean.current === null) clean.current = form;
+  const dirty = loaded && clean.current !== form;
 
   useEffect(() => {
     if (isNew) return;
@@ -55,11 +164,14 @@ export default function PersonScreen() {
     (async () => {
       const person = await getPerson(db, id);
       const fieldValues = await getFieldValues(db, id);
+      const existing = await getClock(db, id);
       if (!live || !person) return;
       setFirstName(person.firstName);
       setLastName(person.lastName);
       setPhotoUri(person.photoUri);
       setSavedPhotoUri(person.photoUri);
+      setAvatarColor(person.avatarColor);
+      setAvatarIcon(person.avatarIcon);
       setMonth(person.birthday?.month ?? null);
       setDayText(person.birthday ? String(person.birthday.day) : '');
       setYearText(person.birthday?.year ? String(person.birthday.year) : '');
@@ -67,7 +179,17 @@ export default function PersonScreen() {
       setCity(person.city);
       setGroupIds(person.groupIds);
       setValues(fieldValues);
-      setHasClock(person.hasClock);
+      setHadClock(existing !== null);
+      setClockOn(existing !== null);
+      if (existing) {
+        setClock({
+          amount: existing.clock.duration.amount,
+          unit: existing.clock.duration.unit,
+          mode: existing.clock.mode,
+          alertCustom: existing.alertCustom,
+          alertLeads: existing.alertLeads,
+        });
+      }
       setLoaded(true);
     })();
     return () => {
@@ -104,43 +226,58 @@ export default function PersonScreen() {
     changed();
   };
 
-  /** Save the form. Returns false (after telling the user why) when something is invalid. */
+  /** The birthday as typed: none, a real one, or 'bad' when what is there cannot be saved. */
+  const readBirthday = (): Birthday | null | 'bad' => {
+    if (month === null && dayText === '' && yearText === '') return null;
+    const year = yearText === '' ? null : isYearText(yearText, new Date().getFullYear()) ? parseInt(yearText, 10) : undefined;
+    if (month === null || year === undefined || !isDayText(dayText, month, year)) return 'bad';
+    return { month, day: parseInt(dayText, 10), year };
+  };
+  const canSave = firstName.trim() !== '' && readBirthday() !== 'bad';
+
+  /** Save the whole form. Returns false (after telling the user why) when something is invalid. */
   const save = async (): Promise<boolean> => {
     if (!firstName.trim()) {
-      Alert.alert('First name needed', 'Give this person a first name.');
+      dialog('Add a first name');
       return false;
     }
-    let birthday = null;
-    if (month !== null || dayText.trim() !== '') {
-      const day = parseInt(dayText, 10);
-      const year = yearText.trim() === '' ? null : parseInt(yearText, 10);
-      // 2024 is a leap year, so 29 February is accepted when the year is unknown.
-      if (month === null || !(day >= 1 && day <= daysInMonth(year ?? 2024, month))) {
-        Alert.alert('Check the birthday', 'Pick a month and enter a day that exists in it.');
-        return false;
-      }
-      if (year !== null && !(year >= 1900 && year <= new Date().getFullYear())) {
-        Alert.alert('Check the birth year', 'Enter a four-digit year, or leave it empty.');
-        return false;
-      }
-      birthday = { month, day, year };
+    const birthday = readBirthday();
+    if (birthday === 'bad') {
+      dialog('Check the birthday');
+      return false;
     }
     await savePerson(
       db,
-      {
-        id,
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        photoUri,
-        birthday,
-        notes,
-        city,
-        groupIds,
-      },
+      { id, firstName: firstName.trim(), lastName: lastName.trim(), photoUri, avatarColor, avatarIcon, birthday, notes, city, groupIds },
       values,
     );
+
+    const alert = { alertCustom: clock.alertCustom, alertLeads: clock.alertLeads };
+    const duration = { amount: clock.amount, unit: clock.unit };
+    if (clockOn) {
+      // An existing clock keeps its place in its cycle; only the choices change.
+      const existing = await getClock(db, id);
+      await saveClock(
+        db,
+        id,
+        existing
+          ? {
+              ...existing.clock,
+              duration,
+              mode: clock.mode,
+              satisfiedOn: clock.mode === 'instantReset' ? null : existing.clock.satisfiedOn,
+            }
+          : { duration, mode: clock.mode, cycleStart: toDay(new Date()), satisfiedOn: null, previous: null },
+        alert,
+      );
+    } else if (hadClock) {
+      await deleteClock(db, id);
+    }
+
     if (savedPhotoUri && savedPhotoUri !== photoUri) removePhoto(savedPhotoUri);
     setSavedPhotoUri(photoUri);
+    setHadClock(clockOn);
+    clean.current = form;
     changed();
     return true;
   };
@@ -149,23 +286,39 @@ export default function PersonScreen() {
     if (await save()) router.back();
   };
 
-  const openClock = async () => {
-    if (!(await save())) return;
-    if (!hasClock) {
-      await saveClock(
-        db,
-        id,
-        { duration: { amount: 3, unit: 'weeks' }, mode: 'stayGray', cycleStart: toDay(new Date()), satisfiedOn: null, previous: null },
-        { alertEnabled: false, alertLeadDays: 0 },
-      );
-      setHasClock(true);
-      changed();
+  /** Leave the screen, asking first if there are changes that would be lost. */
+  const leave = useCallback(() => {
+    if (!dirty) {
+      router.back();
+      return;
     }
-    router.push(`/clock/${id}`);
-  };
+    const discard = {
+      text: 'Discard',
+      style: 'destructive' as const,
+      onPress: () => {
+        if (photoUri && photoUri !== savedPhotoUri) removePhoto(photoUri);
+        router.back();
+      },
+    };
+    // Saving is only offered when it would work.
+    if (canSave) dialog('Save your changes?', undefined, [{ text: 'Keep editing', style: 'cancel' }, discard, { text: 'Save', onPress: saveAndClose }]);
+    else dialog('Discard your changes?', undefined, [{ text: 'Keep editing', style: 'cancel' }, discard]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, form]);
+
+  // The phone's own back button and gesture go through the same check.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        leave();
+        return true;
+      });
+      return () => sub.remove();
+    }, [leave]),
+  );
 
   const remove = () =>
-    Alert.alert('Delete this person?', 'Their notes, photo and clock are deleted too. This cannot be undone.', [
+    dialog('Delete this person?', 'Their notes, photo and check are deleted too. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -180,99 +333,182 @@ export default function PersonScreen() {
       },
     ]);
 
-  if (!loaded) return null;
+  if (!loaded) return <Screen>{null}</Screen>;
 
   const enabled = (fields ?? []).filter((f) => f.enabled);
   const showLocation = enabled.some((f) => f.prefabKey === 'location');
   const textFields = enabled.filter((f) => f.prefabKey !== 'location');
 
+  const tone = avatarColor ?? toneFor(id);
+  const ownColor = tone.startsWith('#');
+  const day = parseInt(dayText, 10);
+  const thisYear = new Date().getFullYear();
+  const yearOf = (text: string) => (isYearText(text, thisYear) ? parseInt(text, 10) : null);
+  // Nothing typed is ever taken away. A value that cannot be right is shown in red until it is fixed.
+  const dayBad = dayText !== '' && !isDayText(dayText, month, yearOf(yearText));
+  const yearBad = yearText !== '' && !isYearText(yearText, thisYear) && (yearText.length === 4 || !yearFocused);
+
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Stack.Screen
-        options={{
-          title: isNew ? 'New person' : 'Person',
-          headerRight: () => (
-            <Pressable onPress={saveAndClose} hitSlop={10}>
-              <Text style={{ color: t.accent, fontSize: 16, fontWeight: '700' }}>Save</Text>
-            </Pressable>
-          ),
-        }}
-      />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-        <View style={{ alignItems: 'center', gap: 10 }}>
-          <Pressable onPress={pickPhoto}>
-            <Avatar photoUri={photoUri} firstName={firstName || '?'} lastName={lastName} size={110} />
-          </Pressable>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button label={photoUri ? 'Change photo' : 'Add photo'} icon="image-outline" onPress={pickPhoto} />
-            {photoUri ? <Button label="Remove" kind="danger" onPress={clearPhoto} /> : null}
-          </View>
-        </View>
-
-        <Label>First name</Label>
-        <Input value={firstName} onChangeText={setFirstName} autoCapitalize="words" />
-        <Label>Last name (optional)</Label>
-        <Input value={lastName} onChangeText={setLastName} autoCapitalize="words" />
-
-        <Label>Birthday (the year is optional)</Label>
-        <View style={styles.wrap}>
-          {MONTHS.map((name, i) => (
-            <Chip key={name} label={name} selected={month === i + 1} onPress={() => setMonth(month === i + 1 ? null : i + 1)} />
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-          <Input value={dayText} onChangeText={setDayText} placeholder="Day" keyboardType="number-pad" maxLength={2} style={{ width: 80 }} />
-          <Input value={yearText} onChangeText={setYearText} placeholder="Year" keyboardType="number-pad" maxLength={4} style={{ width: 100 }} />
-        </View>
-
-        <Label>Groups</Label>
-        <View style={styles.wrap}>
-          {(groups ?? []).map((g) => (
-            <Chip
-              key={g.id}
-              label={g.name}
-              selected={groupIds.includes(g.id)}
-              onPress={() => setGroupIds((ids) => (ids.includes(g.id) ? ids.filter((x) => x !== g.id) : [...ids, g.id]))}
-            />
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-          <Input value={newGroup} onChangeText={setNewGroup} placeholder="New group, e.g. High school" onSubmitEditing={addGroup} style={{ flex: 1 }} />
-          <Button label="Add" onPress={addGroup} />
-        </View>
-
-        {showLocation ? (
-          <>
-            <Label>Location</Label>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <Button
-                label={city ? `${city.name}, ${city.region}` : 'Choose a city'}
-                icon="location-outline"
-                onPress={() => setPickingCity(true)}
-                style={{ flex: 1 }}
-              />
-              {city ? <Button label="Clear" kind="danger" onPress={() => setCity(null)} /> : null}
+    <Screen>
+      <Header title={isNew ? 'New person' : firstName.trim() || 'Person'} onBack={leave} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
+          <Card>
+            <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
+              <Pressable onPress={pickPhoto} accessibilityRole="button" accessibilityLabel={photoUri ? 'Change photo' : 'Add a photo'}>
+                <View>
+                  <Avatar photoUri={photoUri} firstName={firstName} lastName={lastName} size={96} color={avatarColor} seed={id} icon={avatarIcon} shaded />
+                </View>
+                <View
+                  style={[
+                    { position: 'absolute', right: -4, bottom: -4, width: 32, height: 32, borderRadius: radius.medium },
+                    { alignItems: 'center', justifyContent: 'center', backgroundColor: t.raisedHi },
+                    pop(t),
+                  ]}>
+                  <Icon name="image" size={17} />
+                </View>
+              </Pressable>
+              <View style={{ flex: 1, gap: 8 }}>
+                <Input value={firstName} onChangeText={setFirstName} placeholder="First name" autoCapitalize="words" autoFocus={isNew} />
+                <Input value={lastName} onChangeText={setLastName} placeholder="Last name" autoCapitalize="words" />
+              </View>
             </View>
-          </>
-        ) : null}
+            {photoUri ? (
+              <Button label="Remove photo" icon="close" onPress={clearPhoto} style={{ marginTop: 14, alignSelf: 'flex-start', paddingVertical: 8 }} />
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 12, marginLeft: -4 }}>
+                {AVATAR_TONES.map((option) => (
+                  <Swatch key={option} on={tone === option} onPress={() => setAvatarColor(option)} label={`Initials color ${option}`}>
+                    <View style={{ flex: 1, backgroundColor: avatarColors(t, option, id).paper }} />
+                  </Swatch>
+                ))}
+                {ownColor ? (
+                  <Swatch on onPress={() => setMixing(parseColor(tone))} label="Your own color">
+                    <View style={{ flex: 1, backgroundColor: tone }} />
+                  </Swatch>
+                ) : null}
+                <IconButton
+                  icon="pencil"
+                  label="Pick any color"
+                  size={36}
+                  onPress={() => setMixing(parseColor(avatarColors(t, avatarColor, id).paper) ?? { h: 180, s: 40, l: 45 })}
+                />
+                <IconButton faded={!readIcon(avatarIcon)} icon={readIcon(avatarIcon) ?? 'smile'} label="Pick an icon" size={36} onPress={() => setPickingIcon(true)} />
+              </View>
+            )}
+          </Card>
 
-        {textFields.map((f) => (
-          <View key={f.id}>
-            <Label>{f.label}</Label>
-            <Input value={values[f.id] ?? ''} onChangeText={(text) => setValues((v) => ({ ...v, [f.id]: text }))} />
-          </View>
-        ))}
-        {enabled.length === 0 ? <Note>Turn on more fields, such as School or Work, in Settings.</Note> : null}
+          <Section title="Birthday">
+            {[0, 6].map((from) => (
+              <View key={from} style={{ flexDirection: 'row', gap: COL_GAP, marginBottom: COL_GAP }}>
+                {MONTHS.slice(from, from + 6).map((name, at) => {
+                  const m = from + at + 1;
+                  return <Chip key={name} fill label={name} selected={month === m} onPress={() => setMonth(month === m ? null : m)} />;
+                })}
+              </View>
+            ))}
+            {/* Day spans two month columns and year four: each grows from the gaps it covers. */}
+            <View style={{ flexDirection: 'row', gap: COL_GAP }}>
+              <Input
+                // Shown as "14th" at rest, and as the bare number while it is being typed.
+                value={!dayFocused && day >= 1 && !dayBad ? ordinal(day) : dayText}
+                onChangeText={(text) => {
+                  setDayText(text.replace(/\D/g, '').slice(0, 2));
+                }}
+                onFocus={() => setDayFocused(true)}
+                onBlur={() => setDayFocused(false)}
+                placeholder="Day"
+                keyboardType="number-pad"
+                maxLength={dayFocused ? 2 : 4}
+                style={{ flexGrow: 2, flexShrink: 0, flexBasis: COL_GAP, color: dayBad ? t.danger : undefined }}
+              />
+              <Input
+                value={yearText}
+                onChangeText={(text) => setYearText(text.replace(/\D/g, '').slice(0, 4))}
+                onFocus={() => setYearFocused(true)}
+                onBlur={() => setYearFocused(false)}
+                placeholder="Year"
+                keyboardType="number-pad"
+                maxLength={4}
+                style={{ flexGrow: 4, flexShrink: 0, flexBasis: COL_GAP * 3, color: yearBad ? t.danger : undefined }}
+              />
+            </View>
+          </Section>
 
-        <Label>Notes</Label>
-        <Input value={notes} onChangeText={setNotes} multiline style={{ minHeight: 140, textAlignVertical: 'top' }} />
+          <Section>
+            {(groups ?? []).length > 0 ? (
+              <View style={[styles.wrap, { marginBottom: 12 }]}>
+                {(groups ?? []).map((g) => (
+                  <Chip
+                    key={g.id}
+                    label={g.name}
+                    icon="tags"
+                    selected={groupIds.includes(g.id)}
+                    onPress={() => setGroupIds((ids) => (ids.includes(g.id) ? ids.filter((x) => x !== g.id) : [...ids, g.id]))}
+                  />
+                ))}
+              </View>
+            ) : null}
+            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+              <Input value={newGroup} onChangeText={setNewGroup} placeholder="New group" onSubmitEditing={addGroup} style={{ flex: 1 }} />
+              <IconButton icon="plus" label="Add group" disabled={!newGroup.trim()} onPress={addGroup} />
+            </View>
+          </Section>
 
-        <View style={{ gap: 10, marginTop: 26 }}>
-          <Button label={hasClock ? 'Clock settings' : 'Start a clock'} icon="time-outline" onPress={openClock} />
-          <Button label="Save" kind="primary" onPress={saveAndClose} />
-          {!isNew ? <Button label="Delete person" icon="trash-outline" kind="danger" onPress={remove} /> : null}
-        </View>
-      </ScrollView>
+          <Section>
+            <View style={{ gap: 8 }}>
+              {showLocation ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <FieldName name="Location" icon="pin" width={nameWidth} onWidth={widen} />
+                  <Pressable
+                    onPress={() => setPickingCity(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose a city"
+                    style={[styles.input, { flex: 1, paddingVertical: 0, backgroundColor: t.sunk, flexDirection: 'row', alignItems: 'center', gap: 8 }, cut(t)]}>
+                    <Txt size={16} numberOfLines={1} style={{ flex: 1 }}>
+                      {city ? `${city.name}, ${city.region}` : ''}
+                    </Txt>
+                    {/* Clearing sits inside the box, so the box keeps the same width as the others. */}
+                    {city ? (
+                      <Pressable onPress={() => setCity(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear location">
+                        <Icon name="close" size={18} color={t.muted} />
+                      </Pressable>
+                    ) : null}
+                  </Pressable>
+                </View>
+              ) : null}
+              {textFields.map((f) => (
+                <Field key={f.id} name={f.label} icon={(f.prefabKey ? PREFAB_ICONS[f.prefabKey] : readIcon(f.icon)) ?? undefined} value={values[f.id] ?? ''} onChange={(text) => setValues((v) => ({ ...v, [f.id]: text }))} width={nameWidth} onWidth={widen} />
+              ))}
+              <Input
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Notes"
+                multiline
+              />
+            </View>
+          </Section>
+
+          <Section>
+            <Line title="Check" icon="clock">
+              <Toggle value={clockOn} onChange={setClockOn} label="Keep a check" />
+            </Line>
+            {clockOn ? (
+              <>
+                <Divider />
+                <ClockConfig value={clock} onChange={setClock} />
+              </>
+            ) : null}
+          </Section>
+
+          {!isNew ? (
+            <Button label="Delete person" icon="trash" kind="danger" onPress={remove} style={{ marginTop: 26 }} />
+          ) : null}
+        </ScrollView>
+        <BottomBar>
+          <Button label={isNew ? 'Add person' : dirty ? 'Save' : 'Saved'} icon="check" kind="primary" onPress={saveAndClose} style={{ flex: 1 }} />
+        </BottomBar>
+      </KeyboardAvoidingView>
       <CityPicker
         visible={pickingCity}
         onClose={() => setPickingCity(false)}
@@ -281,6 +517,29 @@ export default function PersonScreen() {
           setPickingCity(false);
         }}
       />
-    </KeyboardAvoidingView>
+      <Sheet visible={mixing !== null} onClose={() => setMixing(null)} title="Color">
+        {mixing ? (
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 2 }}>
+              <Avatar photoUri={null} firstName={firstName} lastName={lastName} size={56} color={toHex(mixing)} seed={id} icon={avatarIcon} shaded />
+              <View style={{ flex: 1 }}>
+                <ColorModePicker value={colorMode} onChange={setColorMode} />
+              </View>
+            </View>
+            <ColorEditor
+              name="Initials"
+              color={mixing}
+              mode={colorMode}
+              onChange={setMixing}
+              onDone={(color) => {
+                setMixing(color);
+                setAvatarColor(toHex(color));
+              }}
+            />
+          </View>
+        ) : null}
+      </Sheet>
+      <IconPicker visible={pickingIcon} title="Icon" value={readIcon(avatarIcon)} onPick={setAvatarIcon} onClose={() => setPickingIcon(false)} />
+    </Screen>
   );
 }

@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 /** Bump when the tables change, and add a step to `migrate`. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 6;
 
 export const PREFABS: { key: string; label: string }[] = [
   { key: 'school', label: 'School' },
@@ -13,6 +13,8 @@ export const PREFABS: { key: string; label: string }[] = [
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
+  // All or nothing: an upgrade that is cut short leaves the database exactly as it was, to be upgraded next time.
+  await db.withTransactionAsync(async () => {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   const version = row?.user_version ?? 0;
 
@@ -84,5 +86,31 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     }
   }
 
+  if (version < 2) {
+    // The disc behind a person's initials: a theme tone, a hex color of their own, or null for a tone from their id.
+    await db.execAsync('ALTER TABLE people ADD COLUMN avatar_color TEXT;');
+  }
+
+  if (version < 3) {
+    // An icon name from the picker: beside a field's name, and in place of a person's initials.
+    await db.execAsync('ALTER TABLE fields ADD COLUMN icon TEXT; ALTER TABLE people ADD COLUMN avatar_icon TEXT;');
+  }
+
+  if (version < 4) {
+    // 0: the check follows the default alert in Settings. 1: it has its own. Alerts already on keep working as their own.
+    await db.execAsync('ALTER TABLE clocks ADD COLUMN alert_custom INTEGER NOT NULL DEFAULT 0; UPDATE clocks SET alert_custom = 1 WHERE alert_enabled = 1;');
+  }
+
+  if (version < 5) {
+    // A check's own alert no longer has an off switch: its own alert is on, otherwise it follows the default.
+    await db.execAsync('UPDATE clocks SET alert_custom = 0 WHERE alert_enabled = 0;');
+  }
+
+  if (version < 6) {
+    // A check's own alerts: a JSON list of days before. alert_enabled and alert_lead_days are kept in step for old backups.
+    await db.execAsync("ALTER TABLE clocks ADD COLUMN alert_leads TEXT NOT NULL DEFAULT '[]';");
+  }
+
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  });
 }

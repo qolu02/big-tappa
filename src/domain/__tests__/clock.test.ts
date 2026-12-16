@@ -6,6 +6,7 @@ import {
   checkIn,
   dueDay,
   fractionRemaining,
+  keepRestart,
   normalize,
   sortByUrgency,
   stateOf,
@@ -39,30 +40,31 @@ describe('days', () => {
 });
 
 describe('clock state', () => {
-  test('due day is cycle start plus duration', () => {
-    expect(dueDay(clock())).toBe('2026-01-22');
-    expect(dueDay(clock({ duration: { amount: 1, unit: 'months' }, cycleStart: '2026-01-15' }))).toBe('2026-02-15');
+  test('the due day is the last day of the period', () => {
+    expect(dueDay(clock())).toBe('2026-01-21');
+    expect(dueDay(clock({ duration: { amount: 1, unit: 'days' }, cycleStart: '2026-01-15' }))).toBe('2026-01-15');
+    expect(dueDay(clock({ duration: { amount: 1, unit: 'months' }, cycleStart: '2026-01-15' }))).toBe('2026-02-14');
   });
 
   test('counting through the end of the due day, overdue from the next midnight', () => {
     expect(stateOf(clock(), at(2026, 1, 10))).toBe('counting');
-    expect(stateOf(clock(), at(2026, 1, 22, 23, 59))).toBe('counting');
-    expect(stateOf(clock(), at(2026, 1, 23, 0, 0))).toBe('overdue');
+    expect(stateOf(clock(), at(2026, 1, 21, 23, 59))).toBe('counting');
+    expect(stateOf(clock(), at(2026, 1, 22, 0, 0))).toBe('overdue');
   });
 
   test('stay-gray: a tap satisfies, and it stays gray through the due day', () => {
     const c = checkIn(clock(), at(2026, 1, 5));
     expect(c.satisfiedOn).toBe('2026-01-05');
     expect(c.cycleStart).toBe('2026-01-01');
-    expect(stateOf(c, at(2026, 1, 22, 23))).toBe('satisfied');
+    expect(stateOf(c, at(2026, 1, 21, 23))).toBe('satisfied');
   });
 
-  test('stay-gray: a satisfied clock starts a new cycle at its due day', () => {
+  test('stay-gray: a satisfied clock starts a new cycle the day after its due day', () => {
     const c = checkIn(clock(), at(2026, 1, 5));
-    const later = normalize(c, at(2026, 1, 23));
+    const later = normalize(c, at(2026, 1, 22));
     expect(later.cycleStart).toBe('2026-01-22');
     expect(later.satisfiedOn).toBeNull();
-    expect(stateOf(c, at(2026, 1, 23))).toBe('counting');
+    expect(stateOf(c, at(2026, 1, 22))).toBe('counting');
   });
 
   test('only one cycle rolls forward: long neglect shows overdue', () => {
@@ -119,25 +121,40 @@ describe('undo', () => {
   });
 });
 
+describe('a restart that waited for undo', () => {
+  it('keeps settings changed while it waited, and the restart itself', () => {
+    const before = clock({ mode: 'instantReset', cycleStart: '2026-01-01' });
+    const restarted = checkIn(before, at(2026, 1, 10));
+    const edited = { ...before, duration: { amount: 1, unit: 'months' as const }, mode: 'stayGray' as const };
+    const saved = keepRestart(edited, restarted);
+    expect(saved.duration).toEqual({ amount: 1, unit: 'months' });
+    expect(saved.mode).toBe('stayGray');
+    expect(saved.cycleStart).toBe(restarted.cycleStart);
+    expect(saved.previous).toEqual(restarted.previous);
+  });
+});
+
 describe('ring and label', () => {
   test('fraction runs from 1 at cycle start to 0 when the due day ends', () => {
     expect(fractionRemaining(clock(), at(2026, 1, 1, 0, 0))).toBe(1);
-    expect(fractionRemaining(clock(), at(2026, 1, 23, 0, 0))).toBe(0);
+    expect(fractionRemaining(clock(), at(2026, 1, 22, 0, 0))).toBe(0);
     expect(fractionRemaining(clock(), at(2026, 3, 1))).toBe(0);
-    expect(fractionRemaining(clock(), at(2026, 1, 12, 0, 0))).toBeCloseTo(0.5, 5);
+    expect(fractionRemaining(clock(), at(2026, 1, 11, 12, 0))).toBeCloseTo(0.5, 5);
+    // One day, with five hours of it left.
+    expect(fractionRemaining(clock({ duration: { amount: 1, unit: 'days' } }), at(2026, 1, 1, 19, 0))).toBeCloseTo(5 / 24, 5);
   });
 
   test('label uses one unit', () => {
-    expect(timeLabel(clock(), at(2026, 1, 11, 12))).toBe('11 days');
-    expect(timeLabel(clock(), at(2026, 1, 21, 12))).toBe('1 day');
-    expect(timeLabel(clock(), at(2026, 1, 22, 16))).toBe('8 hours');
-    expect(timeLabel(clock(), at(2026, 1, 22, 23, 30))).toBe('1 hour');
+    expect(timeLabel(clock(), at(2026, 1, 10, 12))).toBe('11 days');
+    expect(timeLabel(clock(), at(2026, 1, 20, 12))).toBe('1 day');
+    expect(timeLabel(clock(), at(2026, 1, 21, 16))).toBe('8 hours');
+    expect(timeLabel(clock(), at(2026, 1, 21, 23, 30))).toBe('1 hour');
   });
 
   test('overdue label has a plus sign', () => {
-    expect(timeLabel(clock(), at(2026, 1, 23, 5))).toBe('+5 hours');
-    expect(timeLabel(clock(), at(2026, 1, 23, 0, 10))).toBe('+1 hour');
-    expect(timeLabel(clock(), at(2026, 1, 26, 3))).toBe('+3 days');
+    expect(timeLabel(clock(), at(2026, 1, 22, 5))).toBe('+5 hours');
+    expect(timeLabel(clock(), at(2026, 1, 22, 0, 10))).toBe('+1 hour');
+    expect(timeLabel(clock(), at(2026, 1, 25, 3))).toBe('+3 days');
   });
 });
 
