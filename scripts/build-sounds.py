@@ -1,32 +1,74 @@
 """
-Makes the app's one sound, assets/sounds/pop.wav: a small, soft pop for a tap.
+Makes the app's press sounds, assets/sounds/<name>.wav. Settings > Sound chooses between them.
 Run with: python scripts/build-sounds.py   (standard library only)
 
-It is a short tone that falls in pitch as it dies away, the way a bubble or a cork sounds.
+A new recipe also needs a line in src/domain/sound.ts and in src/ui/sound.ts.
 """
 import math
+import os
+import random
 import struct
 import wave
 
 RATE = 44100
-LENGTH = 0.075           # seconds
-HIGH, LOW = 620.0, 250.0  # where the pitch starts and ends, in hertz
-LOUD = 0.32               # of full scale: humble
 
-frames = bytearray()
-phase = 0.0
-count = int(RATE * LENGTH)
-for n in range(count):
-    t = n / count
-    pitch = LOW + (HIGH - LOW) * (1 - t) ** 2.2
-    phase += 2 * math.pi * pitch / RATE
-    # In at once but not with a click (two milliseconds), then away quickly.
-    rise = min(1.0, n / (RATE * 0.002))
-    fall = math.exp(-5.5 * t) * (1 - t)
-    frames += struct.pack('<h', int(32767 * LOUD * rise * fall * math.sin(phase)))
 
-with wave.open('assets/sounds/pop.wav', 'wb') as out:
-    out.setnchannels(1)
-    out.setsampwidth(2)
-    out.setframerate(RATE)
-    out.writeframes(bytes(frames))
+def tone(length, start, end, loud, decay, curve=1.0):
+    """A sine that slides from `start` to `end` hertz while dying away."""
+    count = int(RATE * length)
+    out, phase = [], 0.0
+    for n in range(count):
+        t = n / count
+        phase += 2 * math.pi * (start + (end - start) * t ** curve) / RATE
+        rise = min(1.0, n / (RATE * 0.0015))  # in at once, but without a click
+        out.append(loud * rise * math.exp(-decay * t) * (1 - t) * math.sin(phase))
+    return out
+
+
+def puff(length, loud, soft=0.25):
+    """A short breath of noise with the hiss taken off: the touch at the start of a sound."""
+    rng = random.Random(7)
+    count = int(RATE * length)
+    out, last = [], 0.0
+    for n in range(count):
+        last += soft * (rng.uniform(-1, 1) - last)
+        out.append(loud * last * (1 - n / count) ** 2)
+    return out
+
+
+def mix(*parts):
+    out = [0.0] * max(len(p) for p in parts)
+    for part in parts:
+        for i, v in enumerate(part):
+            out[i] += v
+    return out
+
+
+RECIPES = {
+    # A lips-pop: one short note that barely moves, gone in a thirtieth of a second.
+    'pop': lambda: mix(tone(0.034, 470, 560, 0.34, 6.5), puff(0.004, 0.10)),
+    # Lower and rounder, like a fingertip on a table.
+    'thock': lambda: mix(tone(0.050, 210, 120, 0.42, 7.0), puff(0.005, 0.16, 0.18)),
+    # A knuckle on wood: two notes at once.
+    'knock': lambda: mix(tone(0.038, 430, 400, 0.26, 8.0), tone(0.022, 930, 880, 0.10, 9.0)),
+    # Light and high, a fingernail tick.
+    'tick': lambda: mix(tone(0.018, 1250, 950, 0.20, 6.0), puff(0.003, 0.08, 0.5)),
+    # No note at all, only the touch: a soft key.
+    'key': lambda: puff(0.014, 0.42, 0.22),
+    # The first try: a note that falls a long way.
+    'drop': lambda: tone(0.075, 620, 250, 0.32, 5.5, 0.45),
+}
+
+
+def write(path, samples):
+    frames = b''.join(struct.pack('<h', int(32767 * max(-1.0, min(1.0, v)))) for v in samples)
+    with wave.open(path, 'wb') as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(RATE)
+        out.writeframes(frames)
+
+
+os.makedirs('assets/sounds', exist_ok=True)
+for name, recipe in RECIPES.items():
+    write(f'assets/sounds/{name}.wav', recipe())

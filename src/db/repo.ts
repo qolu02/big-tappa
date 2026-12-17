@@ -5,6 +5,7 @@ import type { Clock, ClockMode } from '../domain/clock';
 import type { DurationUnit } from '../domain/days';
 import type { HolidaySet } from '../domain/holidays';
 import { DEFAULT_THEME, type ThemeChoice, type ThemePreset, readSavedThemes, readTheme } from '../domain/theme';
+import { DEFAULT_SOUND, type SoundChoice, readSound } from '../domain/sound';
 
 export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -73,8 +74,8 @@ export interface AppSettings {
   theme: ThemeChoice;
   /** Themes the user has saved under their own names. */
   savedThemes: ThemePreset[];
-  /** Whether a press makes its pop. */
-  sound: boolean;
+  /** The sound a press makes, or 'off'. */
+  sound: SoundChoice;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -84,7 +85,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   calendar: { birthdays: true, holidays: true },
   theme: DEFAULT_THEME,
   savedThemes: [],
-  sound: true,
+  sound: DEFAULT_SOUND,
 };
 
 export const fullName = (p: { firstName: string; lastName: string }) =>
@@ -418,7 +419,7 @@ export async function getSettings(db: SQLiteDatabase): Promise<AppSettings> {
     calendar: { ...DEFAULT_SETTINGS.calendar, ...(stored.calendar as object) },
     theme: readTheme(stored.theme),
     savedThemes: readSavedThemes(stored.savedThemes),
-    sound: typeof stored.sound === 'boolean' ? stored.sound : DEFAULT_SETTINGS.sound,
+    sound: readSound(stored.sound),
   };
 }
 

@@ -296,6 +296,7 @@ export function Segmented<T extends string>(props: {
         return (
           <Pressable
             key={o.value}
+            quiet={on}
             onPress={() => props.onChange(o.value)}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
@@ -572,6 +573,16 @@ export function Line(props: { title: string; icon?: IconName; children?: ReactNo
         {props.title}
       </Txt>
       {props.children}
+    </View>
+  );
+}
+
+/** The mark of a one-of-many choice: a round well, filled when it is the one chosen. */
+export function Radio(props: { on: boolean }) {
+  const t = useTheme();
+  return (
+    <View style={[{ width: 24, height: 24, borderRadius: 12, backgroundColor: t.sunk, alignItems: 'center', justifyContent: 'center' }, cut(t)]}>
+      {props.on ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: t.accent }} /> : null}
     </View>
   );
 }

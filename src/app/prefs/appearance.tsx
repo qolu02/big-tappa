@@ -60,6 +60,7 @@ export default function AppearanceScreen() {
           return (
             <Pressable
               key={preset.key}
+              quiet={on}
               onPress={() => commit({ ground: preset.ground, accent: preset.accent })}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}

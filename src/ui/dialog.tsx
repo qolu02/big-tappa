@@ -53,6 +53,7 @@ export function DialogHost() {
         {spec ? (
           // A press on the box itself must not count as a press outside it.
           <Pressable
+            quiet
             onPress={() => {}}
             style={[{ borderRadius: radius.large, backgroundColor: t.raised, padding: 20, overflow: 'hidden' }, pop(t, 'high')]}>
             <Grain />

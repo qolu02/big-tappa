@@ -250,6 +250,7 @@ export default function BirthdaysScreen() {
                     <Pressable
                       // Remounted when chosen: adding a shadow to a view that had none is drawn square on Android.
                       key={isSelected ? `${day}-on` : day}
+                      quiet={isSelected}
                       onPress={() => setSelected(day)}
                       accessibilityState={{ selected: isSelected }}
                       accessibilityLabel={`${MONTH_NAMES[view.month - 1]} ${n}${entries.length ? `, ${entries.map((e) => e.title).join(', ')}` : ''}`}

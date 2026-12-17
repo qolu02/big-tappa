@@ -161,6 +161,7 @@ import ExternalLink from 'lucide-react-native/icons/external-link';
 import Hourglass from 'lucide-react-native/icons/hourglass';
 import Image from 'lucide-react-native/icons/image';
 import Info from 'lucide-react-native/icons/info';
+import Volume from 'lucide-react-native/icons/volume-2';
 import ListPlus from 'lucide-react-native/icons/list-plus';
 import MapPin from 'lucide-react-native/icons/map-pin';
 import Minus from 'lucide-react-native/icons/minus';
@@ -192,6 +193,7 @@ export const icons = {
   hourglass: Hourglass,
   image: Image,
   info: Info,
+  volume: Volume,
   fields: ListPlus,
   pin: MapPin,
   minus: Minus,

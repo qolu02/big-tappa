@@ -1,15 +1,14 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { ScrollView, View } from 'react-native';
-import { useSQLiteContext } from 'expo-sqlite';
-import { getSettings, listFields, listGroups, setSetting } from '../../db/repo';
-import { changed, useQuery } from '../../db/store';
+import { getSettings, listFields, listGroups } from '../../db/repo';
+import { useQuery } from '../../db/store';
+import { soundName } from '../../domain/sound';
 import { PRESETS, sameColor } from '../../domain/theme';
-import { Card, Header, Line, NavRow, Screen, Toggle } from '../../ui/kit';
+import { Header, NavRow, Screen } from '../../ui/kit';
 
 /** The settings menu. Each row opens a page of its own. */
 export default function SettingsScreen() {
-  const db = useSQLiteContext();
   const fields = useQuery(listFields);
   const groups = useQuery(listGroups);
   const settings = useQuery(getSettings);
@@ -49,6 +48,7 @@ export default function SettingsScreen() {
           />
           <NavRow icon="bell" title="Alerts" detail={alertText} onPress={() => router.push('/prefs/alerts')} />
           <NavRow icon="holiday" title="Holidays" detail={holidayText} onPress={() => router.push('/prefs/holidays')} />
+          <NavRow icon="volume" title="Sound" detail={settings ? soundName(settings.sound) : ''} onPress={() => router.push('/prefs/sound')} />
           <NavRow icon="download" title="Backup" onPress={() => router.push('/prefs/backup')} />
           <NavRow
             icon="info"
@@ -56,18 +56,6 @@ export default function SettingsScreen() {
             detail={Constants.expoConfig?.version ?? ''}
             onPress={() => router.push('/prefs/about')}
           />
-          <Card pad={12}>
-            <Line title="Sound">
-              <Toggle
-                value={settings?.sound ?? true}
-                label="Sound"
-                onChange={async (sound) => {
-                  await setSetting(db, 'sound', sound);
-                  changed();
-                }}
-              />
-            </Line>
-          </Card>
         </View>
       </ScrollView>
     </Screen>

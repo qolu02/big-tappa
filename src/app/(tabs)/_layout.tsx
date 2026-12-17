@@ -43,6 +43,7 @@ function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
           return (
             <Pressable
               key={route.key}
+              quiet={on}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               accessibilityLabel={tab.title}
