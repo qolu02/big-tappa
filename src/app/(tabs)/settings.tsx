@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
+import { open } from '../../ui/nav';
 import { ScrollView, View } from 'react-native';
 import { getSettings, listFields, listGroups } from '../../db/repo';
 import { useQuery } from '../../db/store';
@@ -32,29 +32,29 @@ export default function SettingsScreen() {
             icon="palette"
             title="Appearance"
             detail={settings ? ([...PRESETS, ...settings.savedThemes].find((p) => sameColor(p.ground, settings.theme.ground) && sameColor(p.accent, settings.theme.accent))?.name ?? 'Custom') : ''}
-            onPress={() => router.push('/prefs/appearance')}
+            onPress={() => open('/prefs/appearance')}
           />
           <NavRow
             icon="fields"
             title="Fields"
             detail={fields ? String(fieldsOn) : ''}
-            onPress={() => router.push('/prefs/fields')}
+            onPress={() => open('/prefs/fields')}
           />
           <NavRow
             icon="tags"
             title="Groups"
             detail={groups ? String(groups.length) : ''}
-            onPress={() => router.push('/prefs/groups')}
+            onPress={() => open('/prefs/groups')}
           />
-          <NavRow icon="bell" title="Alerts" detail={alertText} onPress={() => router.push('/prefs/alerts')} />
-          <NavRow icon="holiday" title="Holidays" detail={holidayText} onPress={() => router.push('/prefs/holidays')} />
-          <NavRow icon="volume" title="Sound" detail={settings ? soundName(settings.sound) : ''} onPress={() => router.push('/prefs/sound')} />
-          <NavRow icon="download" title="Backup" onPress={() => router.push('/prefs/backup')} />
+          <NavRow icon="bell" title="Alerts" detail={alertText} onPress={() => open('/prefs/alerts')} />
+          <NavRow icon="holiday" title="Holidays" detail={holidayText} onPress={() => open('/prefs/holidays')} />
+          <NavRow icon="volume" title="Sound" detail={settings ? soundName(settings.sound) : ''} onPress={() => open('/prefs/sound')} />
+          <NavRow icon="download" title="Backup" onPress={() => open('/prefs/backup')} />
           <NavRow
             icon="info"
             title="About"
             detail={Constants.expoConfig?.version ?? ''}
-            onPress={() => router.push('/prefs/about')}
+            onPress={() => open('/prefs/about')}
           />
         </View>
       </ScrollView>

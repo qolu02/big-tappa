@@ -1,17 +1,16 @@
-/** The sounds a press can make. Each is a file in assets/sounds, made by scripts/build-sounds.py. */
+/** The sounds a press can make. Each is a file in modules/tap-sound, made by scripts/build-sounds.py. */
 export const SOUNDS = [
   { key: 'pop', name: 'Pop' },
   { key: 'thock', name: 'Thock' },
   { key: 'knock', name: 'Knock' },
   { key: 'tick', name: 'Tick' },
   { key: 'key', name: 'Key' },
-  { key: 'drop', name: 'Drop' },
 ] as const;
 
 export type SoundKey = (typeof SOUNDS)[number]['key'];
 export type SoundChoice = SoundKey | 'off';
 
-export const DEFAULT_SOUND: SoundChoice = 'pop';
+export const DEFAULT_SOUND: SoundChoice = 'thock';
 
 /** What Settings shows for a choice. */
 export const soundName = (choice: SoundChoice): string => SOUNDS.find((s) => s.key === choice)?.name ?? 'Off';

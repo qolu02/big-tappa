@@ -1,0 +1,7 @@
+{
+  "name": "tap-sound",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plays the app's short press sounds with Android's SoundPool.",
+  "license": "MIT"
+}

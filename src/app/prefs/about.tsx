@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
+import { open } from '../../ui/nav';
 import { Linking } from 'react-native';
 import { Button, Card, Section, Txt, useTheme } from '../../ui/kit';
 import { PrefScreen } from '../../ui/prefs';
@@ -29,7 +29,7 @@ export default function AboutScreen() {
         </Txt>
       </Card>
       <Button label="Source code" icon="external" onPress={() => Linking.openURL(SOURCE)} style={{ marginTop: 14 }} />
-      <Button label="Licenses" onPress={() => router.push('/prefs/licenses')} style={{ marginTop: 10 }} />
+      <Button label="Licenses" onPress={() => open('/prefs/licenses')} style={{ marginTop: 10 }} />
       <Section>
         {CREDITS.map((line) => (
           <Txt key={line} size={13.5} color={t.muted} style={{ lineHeight: 22 }}>

@@ -1,8 +1,8 @@
 """
-Makes the app's press sounds, assets/sounds/<name>.wav. Settings > Sound chooses between them.
+Makes the app's press sounds, modules/tap-sound/android/src/main/res/raw/<name>.wav. Settings > Sound chooses between them.
 Run with: python scripts/build-sounds.py   (standard library only)
 
-A new recipe also needs a line in src/domain/sound.ts and in src/ui/sound.ts.
+A new recipe also needs a line in src/domain/sound.ts and in the module's TapSoundModule.kt.
 """
 import math
 import os
@@ -44,20 +44,26 @@ def mix(*parts):
     return out
 
 
+# A phone's speaker carries little below about 400 hertz, so even the low sounds have a higher note in them.
 RECIPES = {
-    # A lips-pop: one short note that barely moves, gone in a thirtieth of a second.
-    'pop': lambda: mix(tone(0.034, 470, 560, 0.34, 6.5), puff(0.004, 0.10)),
+    # A lips-pop: one short note that barely moves.
+    'pop': lambda: mix(tone(0.045, 620, 760, 1.0, 5.0), puff(0.005, 0.35)),
     # Lower and rounder, like a fingertip on a table.
-    'thock': lambda: mix(tone(0.050, 210, 120, 0.42, 7.0), puff(0.005, 0.16, 0.18)),
+    'thock': lambda: mix(tone(0.060, 420, 300, 1.0, 5.5), tone(0.030, 840, 620, 0.35, 7.0), puff(0.006, 0.5, 0.18)),
     # A knuckle on wood: two notes at once.
-    'knock': lambda: mix(tone(0.038, 430, 400, 0.26, 8.0), tone(0.022, 930, 880, 0.10, 9.0)),
+    'knock': lambda: mix(tone(0.050, 540, 500, 1.0, 6.0), tone(0.028, 1180, 1100, 0.45, 8.0)),
     # Light and high, a fingernail tick.
-    'tick': lambda: mix(tone(0.018, 1250, 950, 0.20, 6.0), puff(0.003, 0.08, 0.5)),
+    'tick': lambda: mix(tone(0.024, 1700, 1300, 1.0, 5.0), puff(0.004, 0.4, 0.5)),
     # No note at all, only the touch: a soft key.
-    'key': lambda: puff(0.014, 0.42, 0.22),
-    # The first try: a note that falls a long way.
-    'drop': lambda: tone(0.075, 620, 250, 0.32, 5.5, 0.45),
+    'key': lambda: puff(0.020, 1.0, 0.3),
 }
+
+PEAK = 0.92  # every sound is brought up to the same level, just under full
+
+
+def level(samples):
+    top = max(abs(v) for v in samples) or 1.0
+    return [v * PEAK / top for v in samples]
 
 
 def write(path, samples):
@@ -69,6 +75,7 @@ def write(path, samples):
         out.writeframes(frames)
 
 
-os.makedirs('assets/sounds', exist_ok=True)
+OUT = 'modules/tap-sound/android/src/main/res/raw'
+os.makedirs(OUT, exist_ok=True)
 for name, recipe in RECIPES.items():
-    write(f'assets/sounds/{name}.wav', recipe())
+    write(f'{OUT}/{name}.wav', level(recipe()))

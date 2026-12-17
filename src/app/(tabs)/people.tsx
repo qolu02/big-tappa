@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { open } from '../../ui/nav';
 import { useMemo, useState } from 'react';
 import { FlatList, ScrollView, TextInput, View } from 'react-native';
 import { Pressable } from '../../ui/Press';
@@ -27,7 +27,7 @@ export default function PeopleScreen() {
     );
   }, [people, search, activeGroup]);
 
-  const add = () => router.push('/person/new');
+  const add = () => open('/person/new');
   const none = people !== undefined && people.length === 0;
 
   return (
@@ -85,7 +85,7 @@ export default function PeopleScreen() {
         renderItem={({ item }) => (
           <View style={{ height: ROW, justifyContent: 'center' }}>
             <Pressable
-              onPress={() => router.push(`/profile/${item.id}`)}
+              onPress={() => open(`/profile/${item.id}`)}
               style={({ pressed }) => [
                 { height: ROW - 10, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.large, paddingLeft: 10, paddingRight: 12, backgroundColor: t.raised },
                 pop(t),

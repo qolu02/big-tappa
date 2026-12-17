@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { back, open } from '../../ui/nav';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -119,7 +120,7 @@ export default function Profile() {
     <Screen>
       <Header
         title={fullName(person)}
-        onBack={() => router.back()}
+        onBack={() => back()}
       />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }}>
         {row && state ? (
@@ -194,7 +195,7 @@ export default function Profile() {
 
         <Card style={{ minHeight: 54, paddingVertical: 9, paddingRight: 46 }}>
           <View style={{ position: 'absolute', top: 8, right: 8 }}>
-            <IconButton icon="pencil" label="Edit" size={38} onPress={() => router.push(`/person/${id}`)} />
+            <IconButton icon="pencil" label="Edit" size={38} onPress={() => open(`/person/${id}`)} />
           </View>
           <Fact icon="cake" name="Birthday">
             {b ? `${MONTHS[b.month - 1]} ${ordinal(b.day)}${b.year ? `, ${b.year}` : ''}${turning !== null && turning > 0 ? ` · turning ${turning}` : ''}` : ''}

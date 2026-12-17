@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { back } from '../../ui/nav';
 import { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { Pressable } from '../../ui/Press';
@@ -16,7 +16,7 @@ export default function LicensesScreen() {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <Screen>
-      <Header title="Licenses" onBack={() => router.back()} />
+      <Header title="Licenses" onBack={() => back()} />
       <FlatList
         data={LIBRARIES}
         extraData={open}

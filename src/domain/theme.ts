@@ -122,7 +122,7 @@ export interface Palette {
   glint: string;
   /** Soft light on the top of raised paper. */
   lit: string;
-  /** The slot a switch slides in when it is off: plainly visible against a card. */
+  /** The slot a switch slides in when it is off: the ground color itself, sunk well below a card. */
   slot: string;
   /** The knob of a switch: always the lightest paper on screen. */
   knob: string;
@@ -197,7 +197,7 @@ export function derive(choice: ThemeChoice): Palette {
     shadow: dark ? 'rgba(0,0,0,0.42)' : 'rgba(40,25,10,0.24)',
     edge: dark ? 'rgba(0,0,0,0.5)' : 'rgba(40,25,10,0.3)',
     glint: dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.65)',
-    slot: hexOf(mix(inkRgb, groundRgb, dark ? 0.7 : 0.72)),
+    slot: toHex(lighten(ground, dark ? -9 : -15)),
     knob: dark ? hexOf(inkRgb) : toHex(lighten(ground, 11)),
     hint: toHex({ h: ground.h, s: clamp(ground.s + 6, 0, 45), l: dark ? clamp(ground.l + 32, 48, 66) : clamp(ground.l - 36, 36, 50) }),
     accentInk: toHex(readable(accent, toRgb(lighten(ground, dark ? -6 : -9)), dark)),

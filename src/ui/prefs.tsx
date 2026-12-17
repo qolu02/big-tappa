@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { back } from './nav';
 import { type ReactNode, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { Header, IconButton, Input, Screen, Txt, useTheme } from './kit';
@@ -7,7 +7,7 @@ import { Header, IconButton, Input, Screen, Txt, useTheme } from './kit';
 export function PrefScreen(props: { title: string; children: ReactNode }) {
   return (
     <Screen>
-      <Header title={props.title} onBack={() => router.back()} />
+      <Header title={props.title} onBack={() => back()} />
       {/* The page gives way to the keyboard, so a box being typed in is never underneath it. */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 44 }} keyboardShouldPersistTaps="handled">

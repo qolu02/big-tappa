@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { open } from '../../ui/nav';
 import { memo, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Pressable } from '../../ui/Press';
@@ -66,7 +66,7 @@ const Upcoming = memo(function Upcoming(props: { entries: Entry[]; today: Day })
         <Pressable
           key={e.key}
           disabled={!e.personId}
-          onPress={() => e.personId && router.push(`/profile/${e.personId}`)}
+          onPress={() => e.personId && open(`/profile/${e.personId}`)}
           style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.large, padding: 8, paddingRight: 14, backgroundColor: t.raised }, pop(t)]}>
           <Stub day={e.day} kind={e.kind} />
           <View style={{ flex: 1 }}>
@@ -285,7 +285,7 @@ export default function BirthdaysScreen() {
               <Pressable
                 key={e.key}
                 disabled={!e.personId}
-                onPress={() => e.personId && router.push(`/profile/${e.personId}`)}
+                onPress={() => e.personId && open(`/profile/${e.personId}`)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
                 <Icon name={e.kind === 'birthday' ? 'cake' : 'holiday'} size={18} color={e.kind === 'birthday' ? t.accent : t.counter} />
                 <View style={{ flex: 1 }}>

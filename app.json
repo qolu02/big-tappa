@@ -48,15 +48,6 @@
           "imageWidth": 160,
           "backgroundColor": "#403026"
         }
-      ],
-      [
-        "expo-audio",
-        {
-          "microphonePermission": false,
-          "recordAudioAndroid": false,
-          "enableBackgroundPlayback": false,
-          "enableBackgroundRecording": false
-        }
       ]
     ],
     "scheme": "bigtappa"

@@ -1,5 +1,5 @@
 import { fitsOneLine } from '../../domain/text';
-import { router } from 'expo-router';
+import { open } from '../../ui/nav';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
@@ -68,7 +68,7 @@ const CheckCell = memo(
       <Animated.View layout={props.glide ? GLIDE : undefined} style={{ zIndex: props.lifted ? 1 : 0 }}>
         <Pressable
           onPress={() => props.onTap(item)}
-          onLongPress={() => router.push(`/profile/${item.personId}`)}
+          onLongPress={() => open(`/profile/${item.personId}`)}
           accessibilityLabel={`${item.name}, ${props.time}. Tap to check, hold to open.`}
           style={{ width: cell, alignItems: 'center', paddingVertical: 8 }}>
           <ClockRing
@@ -197,7 +197,7 @@ export default function ClocksScreen() {
 
   const newPerson = () => {
     setAdding(false);
-    router.push('/person/new?clock=1');
+    open('/person/new?clock=1');
   };
 
   const withoutClock = (people ?? []).filter((p) => !p.hasClock);
