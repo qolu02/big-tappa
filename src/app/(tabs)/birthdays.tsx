@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { fullName, getSettings, listPeople, setSetting } from '../../db/repo';
@@ -51,6 +51,39 @@ function Stub(props: { day: Day; kind: Entry['kind'] }) {
     </View>
   );
 }
+
+/**
+ * The next few birthdays and holidays. They stay as drawn while the month is turned or a day is chosen: only a
+ * change to the list itself, or a new day, redraws them.
+ */
+const Upcoming = memo(function Upcoming(props: { entries: Entry[]; today: Day }) {
+  const t = useTheme();
+  if (props.entries.length === 0) return null;
+  return (
+    <View style={{ gap: 10, marginTop: 20 }}>
+      {props.entries.map((e) => (
+        <Pressable
+          key={e.key}
+          disabled={!e.personId}
+          onPress={() => e.personId && router.push(`/profile/${e.personId}`)}
+          style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.large, padding: 8, paddingRight: 14, backgroundColor: t.raised }, pop(t)]}>
+          <Stub day={e.day} kind={e.kind} />
+          <View style={{ flex: 1 }}>
+            <Txt w="semibold" size={16} numberOfLines={1}>
+              {e.title}
+            </Txt>
+            <Txt size={13} color={t.muted} style={{ marginTop: 2 }}>
+              {e.detail}
+            </Txt>
+          </View>
+          <Txt w="medium" size={13} color={diffDays(props.today, e.day) <= 7 ? t.ink : t.muted}>
+            {away(props.today, e.day)}
+          </Txt>
+        </Pressable>
+      ))}
+    </View>
+  );
+});
 
 const CELL = 48;
 
@@ -266,30 +299,7 @@ export default function BirthdaysScreen() {
           ))}
         </Card>
 
-        {upcoming.length > 0 ? (
-          <View style={{ gap: 10, marginTop: 20 }}>
-            {upcoming.map((e) => (
-              <Pressable
-                key={e.key}
-                disabled={!e.personId}
-                onPress={() => e.personId && router.push(`/profile/${e.personId}`)}
-                style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.large, padding: 8, paddingRight: 14, backgroundColor: t.raised }, pop(t)]}>
-                <Stub day={e.day} kind={e.kind} />
-                <View style={{ flex: 1 }}>
-                  <Txt w="semibold" size={16} numberOfLines={1}>
-                    {e.title}
-                  </Txt>
-                  <Txt size={13} color={t.muted} style={{ marginTop: 2 }}>
-                    {e.detail}
-                  </Txt>
-                </View>
-                <Txt w="medium" size={13} color={diffDays(today, e.day) <= 7 ? t.ink : t.muted}>
-                  {away(today, e.day)}
-                </Txt>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
+        <Upcoming entries={upcoming} today={today} />
       </ScrollView>
     </Screen>
   );

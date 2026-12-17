@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { BACKUP_FORMAT, type Backup, restoreBackup } from '../backup';
+import { BACKUP_FORMAT, type Backup, parseBackup, restoreBackup } from '../backup';
 import { SCHEMA_VERSION, migrate } from '../schema';
 
 jest.mock('../photos', () => ({ photoFromBase64: jest.fn(), photoToBase64: jest.fn(), removePhoto: jest.fn() }));
@@ -116,5 +116,20 @@ describe('importing a backup', () => {
     failOn.text = 'INSERT INTO clocks';
     await expect(restoreBackup(db, backup({ ...oldClock, amount: 9, alert_enabled: 0, alert_lead_days: 0 }))).rejects.toThrow('cut short');
     expect(raw.prepare('SELECT amount FROM clocks').get()).toMatchObject({ amount: 2 });
+  });
+});
+
+describe('backups from before the app was renamed', () => {
+  const tables = { groups: [], people: [], person_groups: [], fields: [], field_values: [], clocks: [], settings: [] };
+  const file = (format: string) => JSON.stringify({ format, version: 1, exportedAt: '2026-12-16T00:00:00.000Z', tables, photos: {} });
+
+  test('one marked habbit-backup is still read', () => {
+    expect(parseBackup(file('habbit-backup')).ok).toBe(true);
+  });
+  test('one marked with the current name is read', () => {
+    expect(parseBackup(file(BACKUP_FORMAT)).ok).toBe(true);
+  });
+  test('any other file is turned away', () => {
+    expect(parseBackup(file('something-else')).ok).toBe(false);
   });
 });

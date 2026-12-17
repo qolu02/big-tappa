@@ -16,11 +16,11 @@ export default function BackupScreen() {
   const exportData = async () => {
     try {
       const backup = await buildBackup(db);
-      const file = new File(Paths.cache, `habbit-backup-${toDay(new Date())}.json`);
+      const file = new File(Paths.cache, `big-tappa-backup-${toDay(new Date())}.json`);
       if (file.exists) file.delete();
       file.create();
       file.write(JSON.stringify(backup, null, 1));
-      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your Habbit backup' });
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your Big Tappa backup' });
     } catch (e) {
       dialog('Export failed', e instanceof Error ? e.message : 'Something went wrong.');
     }

@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Habbit",
-    "slug": "habbit",
+    "name": "Big Tappa",
+    "slug": "big-tappa",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -17,7 +17,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "app.habbit"
+      "package": "app.bigtappa"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -33,12 +33,12 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Habbit uses your photos only to set a picture for a person. Habbit never uploads them.",
+          "photosPermission": "Big Tappa uses your photos only to set a picture for a person. Big Tappa never uploads them.",
           "cameraPermission": false,
           "microphonePermission": false
         }
       ]
     ],
-    "scheme": "habbit"
+    "scheme": "bigtappa"
   }
 }

@@ -28,6 +28,9 @@ export async function requestAlerts(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
+/** The alerts this run of the app has set, by key, each with what it says and when. Null until the first sync. */
+let pending: Map<string, string> | null = null;
+
 let running: Promise<void> | null = null;
 let again = false;
 
@@ -83,12 +86,32 @@ async function syncOnce(db: SQLiteDatabase): Promise<void> {
     now,
   );
 
-  await Notifications.cancelAllScheduledNotificationsAsync();
-  for (const alert of plan) {
-    await Notifications.scheduleNotificationAsync({
-      identifier: alert.key,
-      content: { title: alert.title, body: alert.body },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: alert.fireAt, channelId: CHANNEL },
-    });
+  // The first sync after the app starts replaces everything. After that only the differences are sent to
+  // Android: a tap on one check moves one or two alerts, not all of them.
+  const wanted = new Map(plan.map((alert) => [alert.key, `${alert.fireAt.getTime()}|${alert.title}|${alert.body}`]));
+  try {
+    if (!pending) {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      pending = new Map();
+    }
+    for (const key of [...pending.keys()]) {
+      if (wanted.get(key) === pending.get(key)) continue;
+      // Gone, or changed: a changed one is scheduled afresh below.
+      await Notifications.cancelScheduledNotificationAsync(key);
+      pending.delete(key);
+    }
+    for (const alert of plan) {
+      if (pending.has(alert.key)) continue;
+      await Notifications.scheduleNotificationAsync({
+        identifier: alert.key,
+        content: { title: alert.title, body: alert.body },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: alert.fireAt, channelId: CHANNEL },
+      });
+      pending.set(alert.key, wanted.get(alert.key)!);
+    }
+  } catch (error) {
+    // What is pending is no longer known for sure; the next sync starts from nothing again.
+    pending = null;
+    throw error;
   }
 }

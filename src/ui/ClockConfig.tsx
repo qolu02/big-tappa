@@ -33,7 +33,7 @@ export function ClockConfig(props: { value: ClockChoices; onChange: (value: Cloc
   /** "Default" follows Settings; a check's own alerts start as one, on the day. */
   const setOwn = async (own: boolean) => {
     if (own && !(await requestAlerts())) {
-      dialog('Notifications are off', 'Allow notifications for Habbit in your phone settings to get alerts.');
+      dialog('Notifications are off', 'Allow notifications for Big Tappa in your phone settings to get alerts.');
       return;
     }
     set({ alertCustom: own, alertLeads: own && v.alertLeads.length === 0 ? [0] : v.alertLeads });

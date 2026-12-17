@@ -42,3 +42,7 @@ yarn-error.*
 
 # IDE
 .idea/
+
+# The owner's notes and design papers stay on their own machine
+/docs
+/PROJECT_BRIEF.md

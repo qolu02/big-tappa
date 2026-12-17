@@ -27,7 +27,7 @@ export default function AlertsScreen() {
   /** Turning any alert on is the moment to ask the phone for permission to show notifications. */
   const allowed = async () => {
     if (await requestAlerts()) return true;
-    dialog('Notifications are off', 'Allow notifications for Habbit in your phone settings to get alerts.');
+    dialog('Notifications are off', 'Allow notifications for Big Tappa in your phone settings to get alerts.');
     return false;
   };
 

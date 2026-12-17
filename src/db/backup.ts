@@ -1,7 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { photoFromBase64, photoToBase64, removePhoto } from './photos';
 
-export const BACKUP_FORMAT = 'habbit-backup';
+export const BACKUP_FORMAT = 'big-tappa-backup';
+/** What backups were marked with while the app was called Habbit. They are still read. */
+const OLD_FORMATS: string[] = ['habbit-backup'];
 /** 2: checks carry alert_custom and alert_leads. Older backups are still read. */
 export const BACKUP_VERSION = 2;
 
@@ -11,7 +13,7 @@ type Table = (typeof TABLES)[number];
 type Row = Record<string, string | number | null>;
 
 export interface Backup {
-  format: typeof BACKUP_FORMAT;
+  format: string;
   version: number;
   exportedAt: string;
   tables: Record<Table, Row[]>;
@@ -43,14 +45,14 @@ export function parseBackup(text: string): ParseResult {
   try {
     data = JSON.parse(text);
   } catch {
-    return { ok: false, reason: 'This file is not a Habbit backup (it could not be read).' };
+    return { ok: false, reason: 'This file is not a Big Tappa backup (it could not be read).' };
   }
   const b = data as Partial<Backup>;
-  if (!b || b.format !== BACKUP_FORMAT || typeof b.version !== 'number' || !b.tables) {
-    return { ok: false, reason: 'This file is not a Habbit backup.' };
+  if (!b || (b.format !== BACKUP_FORMAT && !OLD_FORMATS.includes(b.format ?? '')) || typeof b.version !== 'number' || !b.tables) {
+    return { ok: false, reason: 'This file is not a Big Tappa backup.' };
   }
   if (b.version > BACKUP_VERSION) {
-    return { ok: false, reason: 'This backup was made by a newer version of Habbit. Update the app, then import it.' };
+    return { ok: false, reason: 'This backup was made by a newer version of Big Tappa. Update the app, then import it.' };
   }
   for (const t of TABLES) {
     if (!Array.isArray(b.tables[t])) return { ok: false, reason: `This backup is incomplete (missing ${t}).` };

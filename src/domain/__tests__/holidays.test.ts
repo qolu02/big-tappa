@@ -48,3 +48,17 @@ describe('holidays', () => {
     expect(days.every((d) => d.day >= '2027-07-01' && d.day <= '2027-07-31')).toBe(true);
   });
 });
+
+// What two established calendar libraries gave for every year from 2000 to 2075, recorded before this app
+// stopped using them. Our own arithmetic has to agree with all of it, day for day and in the same order.
+describe('holidays against the recorded calendars', () => {
+  const recorded: Record<string, { days: string[]; starts: string[] }> = require('./fixtures/holidays-2000-2075.json');
+  const write = (x: { set: string; name: string; day: string; beginsAtSundown: boolean }) =>
+    `${x.set[0]}|${x.name}|${x.day.slice(5)}${x.beginsAtSundown ? '|eve' : ''}`;
+
+  test.each(Object.keys(recorded))('%s', (year) => {
+    const ours = listHolidays(both, `${year}-01-01`, `${year}-12-31`);
+    expect(ours.days.map(write)).toEqual(recorded[year].days);
+    expect(ours.starts.map(write)).toEqual(recorded[year].starts);
+  });
+});

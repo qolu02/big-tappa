@@ -8,7 +8,7 @@ const HUES = [0, 60, 120, 180, 240, 300, 360];
 
 /** The boxes a color is typed into, by mode: one for hex, and one per value for the others. */
 const BOXES: Record<ColorMode, { name: string; max: number }[]> = {
-  hex: [{ name: '#', max: 0 }],
+  hex: [{ name: 'hex', max: 0 }],
   rgb: [
     { name: 'R', max: 255 },
     { name: 'G', max: 255 },
@@ -124,9 +124,13 @@ export function ColorEditor(props: {
           const text = texts[at] ?? '';
           return (
             <View key={props.mode + box.name} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Txt w="semibold" size={13} color={t.muted}>
-                {box.name}
-              </Txt>
+              {/* Hex needs no letter. The letters are of different widths (an R is wider than an L), so each gets
+                  the same room, and the boxes sit in the same place in RGB and in HSL. */}
+              {props.mode === 'hex' ? null : (
+                <Txt w="semibold" size={13} color={t.muted} style={{ width: 12, textAlign: 'center' }}>
+                  {box.name}
+                </Txt>
+              )}
               <Input
                 value={text}
                 onFocus={() => setTyping(true)}

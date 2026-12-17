@@ -93,8 +93,14 @@ export function useCheckTap() {
   const [, tick] = useState(0);
 
   useEffect(() => {
-    // Redrawn every few seconds, so the undo for a restart goes away when its minute is up.
-    const timer = setInterval(() => tick((n) => n + 1), 5000);
+    // Redrawn every few seconds while a restart can still be undone, so that undo goes away when its minute is
+    // up. With nothing to undo there is nothing to redraw.
+    const timer = setInterval(() => {
+      if (restartedAt.size === 0) return;
+      const now = Date.now();
+      for (const [personId, at] of restartedAt) if (now - at >= REMEMBER_MS) restartedAt.delete(personId);
+      tick((n) => n + 1);
+    }, 5000);
     return () => clearInterval(timer);
   }, []);
 

@@ -1,6 +1,5 @@
-import { HebrewCalendar, flags } from '@hebcal/core';
-import Holidays from 'date-holidays';
-import { Day, addDays, parts, startOf, toDay } from './days';
+import { Day, daysInMonth, makeDay, parts, startOf } from './days';
+import { type HebrewMonth, fromDayNumber, hebrewDate, weekday } from './hebrew';
 
 export type HolidaySet = 'jewish' | 'us';
 
@@ -27,74 +26,80 @@ export interface HolidayList {
   starts: HolidayStart[];
 }
 
-/** The Jewish holidays shown, keyed by Hebcal's base name, with the name displayed. */
-const JEWISH: Record<string, string> = {
-  'Rosh Hashana': 'Rosh Hashanah',
-  'Yom Kippur': 'Yom Kippur',
-  Sukkot: 'Sukkot',
-  'Shmini Atzeret': 'Shmini Atzeret',
-  'Simchat Torah': 'Simchat Torah',
-  Chanukah: 'Hanukkah',
-  'Tu BiShvat': 'Tu BiShvat',
-  Purim: 'Purim',
-  Pesach: 'Passover',
-  'Lag BaOmer': 'Lag BaOmer',
-  Shavuot: 'Shavuot',
-  "Tish'a B'Av": "Tisha B'Av",
-};
+/**
+ * The Jewish holidays shown, on the schedule kept outside Israel: where each begins in the Hebrew calendar and
+ * how many days it runs. In order through the Hebrew year.
+ */
+const JEWISH: { name: string; month: HebrewMonth; day: number; length: number }[] = [
+  { name: 'Rosh Hashanah', month: 'tishrei', day: 1, length: 2 },
+  { name: 'Yom Kippur', month: 'tishrei', day: 10, length: 1 },
+  { name: 'Sukkot', month: 'tishrei', day: 15, length: 7 },
+  { name: 'Shmini Atzeret', month: 'tishrei', day: 22, length: 1 },
+  { name: 'Simchat Torah', month: 'tishrei', day: 23, length: 1 },
+  { name: 'Hanukkah', month: 'kislev', day: 25, length: 8 },
+  { name: 'Tu BiShvat', month: 'shevat', day: 15, length: 1 },
+  { name: 'Purim', month: 'adar', day: 14, length: 1 },
+  { name: 'Passover', month: 'nisan', day: 15, length: 8 },
+  { name: 'Lag BaOmer', month: 'iyar', day: 18, length: 1 },
+  { name: 'Shavuot', month: 'sivan', day: 6, length: 2 },
+  { name: "Tisha B'Av", month: 'av', day: 9, length: 1 },
+];
 
 function jewishHolidays(from: Day, to: Day): HolidayList {
-  // Look a little either side so a holiday that straddles the range keeps its eve.
-  const events = HebrewCalendar.calendar({
-    start: startOf(addDays(from, -10)),
-    end: startOf(addDays(to, 10)),
-    il: false, // diaspora schedule
-    noMinorFast: true,
-    noRoshChodesh: true,
-    noSpecialShabbat: true,
-    noModern: true,
-  });
-
-  // Gather each holiday's days. Occurrences of the same holiday are a year apart,
-  // so days of one name within a month of each other belong together.
-  const runs: { name: string; days: Day[]; eve: Day | null }[] = [];
-  for (const e of events) {
-    const name = JEWISH[e.basename()];
-    if (!name) continue;
-    const day = toDay(e.greg());
-    let run = runs.find((r) => r.name === name && Math.abs(startOf(day).getTime() - startOf(r.days[0]).getTime()) < 30 * 86_400_000);
-    if (!run) {
-      run = { name, days: [], eve: null };
-      runs.push(run);
-    }
-    if (!run.days.includes(day)) run.days.push(day);
-    if (e.getFlags() & flags.EREV) run.eve = day;
-  }
-
   const days: HolidayDay[] = [];
   const starts: HolidayStart[] = [];
-  for (const run of runs) {
-    run.days.sort();
-    // Every Jewish holiday begins the evening before its first day.
-    const eve = run.eve ?? addDays(run.days[0], -1);
-    const all = run.days.includes(eve) ? run.days : [eve, ...run.days];
-    for (const day of all) {
-      days.push({ set: 'jewish', name: run.name, day, beginsAtSundown: day === eve });
+  // A Hebrew year begins in the autumn of the civil year 3761 less than its number, and ends in the next.
+  for (let year = parts(from).year + 3760; year <= parts(to).year + 3761; year++) {
+    for (const h of JEWISH) {
+      let first = hebrewDate(year, h.month, h.day);
+      // The fast of Tisha B'Av is not kept on the Sabbath: it moves to the Sunday.
+      if (h.name === "Tisha B'Av" && weekday(first) === 6) first += 1;
+      // Every Jewish holiday begins the evening before its first day.
+      const eve = fromDayNumber(first - 1);
+      days.push({ set: 'jewish', name: h.name, day: eve, beginsAtSundown: true });
+      for (let i = 0; i < h.length; i++) {
+        days.push({ set: 'jewish', name: h.name, day: fromDayNumber(first + i), beginsAtSundown: false });
+      }
+      starts.push({ set: 'jewish', name: h.name, day: eve, beginsAtSundown: true });
     }
-    starts.push({ set: 'jewish', name: run.name, day: eve, beginsAtSundown: true });
   }
   return { days, starts };
 }
 
+/** The nth (1 is the first) of a weekday in a month; n of -1 is the last. Weekday 0 is Sunday. */
+function nthWeekday(year: number, month: number, day: number, n: number): Day {
+  if (n > 0) {
+    const first = startOf(makeDay(year, month, 1)).getDay();
+    return makeDay(year, month, 1 + ((day - first + 7) % 7) + (n - 1) * 7);
+  }
+  const length = daysInMonth(year, month);
+  const last = startOf(makeDay(year, month, length)).getDay();
+  return makeDay(year, month, length - ((last - day + 7) % 7));
+}
+
+/** The United States' federal holidays, on the day itself (not the weekday taken off when one falls on a weekend). */
+function usYear(year: number): { name: string; day: Day }[] {
+  const list = [
+    { name: "New Year's Day", day: makeDay(year, 1, 1) },
+    ...(year >= 1986 ? [{ name: 'Martin Luther King Jr. Day', day: nthWeekday(year, 1, 1, 3) }] : []),
+    { name: "Washington's Birthday", day: nthWeekday(year, 2, 1, 3) },
+    { name: 'Memorial Day', day: nthWeekday(year, 5, 1, -1) },
+    ...(year >= 2021 ? [{ name: 'Juneteenth', day: makeDay(year, 6, 19) }] : []),
+    { name: 'Independence Day', day: makeDay(year, 7, 4) },
+    { name: 'Labor Day', day: nthWeekday(year, 9, 1, 1) },
+    { name: 'Columbus Day', day: nthWeekday(year, 10, 1, 2) },
+    { name: 'Veterans Day', day: makeDay(year, 11, 11) },
+    { name: 'Thanksgiving Day', day: nthWeekday(year, 11, 4, 4) },
+    { name: 'Christmas Day', day: makeDay(year, 12, 25) },
+  ];
+  return list;
+}
+
 function usHolidays(from: Day, to: Day): HolidayList {
-  const lib = new Holidays('US');
   const days: HolidayDay[] = [];
   const starts: HolidayStart[] = [];
   for (let year = parts(from).year; year <= parts(to).year; year++) {
-    for (const h of lib.getHolidays(year)) {
-      if (h.type !== 'public' || h.name.includes('substitute')) continue;
-      const day: Day = h.date.slice(0, 10);
-      const name = h.name.replace(/’/g, "'");
+    for (const { name, day } of usYear(year)) {
       days.push({ set: 'us', name, day, beginsAtSundown: false });
       starts.push({ set: 'us', name, day, beginsAtSundown: false });
     }

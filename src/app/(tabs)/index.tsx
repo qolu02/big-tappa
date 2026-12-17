@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, LinearTransition } from 'react-native-reanimated';
 import {
@@ -14,7 +14,7 @@ import {
   setSetting,
 } from '../../db/repo';
 import { changed, useQuery } from '../../db/store';
-import { fractionRemaining, normalize, sortByUrgency, stateOf, timeLabel } from '../../domain/clock';
+import { type ClockState, fractionRemaining, normalize, sortByUrgency, stateOf, timeLabel } from '../../domain/clock';
 import { toDay } from '../../domain/days';
 import { DEFAULT_CLOCK_CHOICES } from '../../ui/ClockConfig';
 import { ClockRing } from '../../ui/ClockRing';
@@ -29,6 +29,85 @@ const GLIDE = LinearTransition.duration(460).easing(Easing.inOut(Easing.cubic));
 const FEWEST = 3;
 const MOST = 7;
 const SIDE = 8;
+
+type Row = ClockRow & { name: string };
+
+/**
+ * One check in the grid. A tap, or the minute passing, changes one or two checks; the rest are left as drawn.
+ * `row` is a fresh object on every read of the database, so it is compared by what it holds.
+ */
+const CheckCell = memo(
+  function CheckCell(props: {
+    row: Row;
+    state: ClockState;
+    fraction: number;
+    time: string;
+    held: boolean;
+    /** Just tapped: it travels over the others on its way to its new place. */
+    lifted: boolean;
+    /** Off for a redraw in which the grid is reshaped: only a change of order glides. */
+    glide: boolean;
+    cell: number;
+    columns: number;
+    nameMode: NameMode;
+    showTime: boolean;
+    onTap: (row: Row) => void;
+  }) {
+    const t = useTheme();
+    const { row: item, state, cell, columns, nameMode } = props;
+    return (
+      <Animated.View layout={props.glide ? GLIDE : undefined} style={{ zIndex: props.lifted ? 1 : 0 }}>
+        <Pressable
+          onPress={() => props.onTap(item)}
+          onLongPress={() => router.push(`/profile/${item.personId}`)}
+          accessibilityLabel={`${item.name}, ${props.time}. Tap to check, hold to open.`}
+          style={{ width: cell, alignItems: 'center', paddingVertical: 8 }}>
+          <ClockRing
+            size={cell - (columns > 5 ? 8 : 12)}
+            state={state}
+            fraction={props.fraction}
+            photoUri={item.photoUri}
+            firstName={item.firstName}
+            lastName={item.lastName}
+            color={item.avatarColor}
+            icon={item.avatarIcon}
+            seed={item.personId}
+            hold={props.held}
+          />
+          {/* A full name is two lines, first over last, and each shortens with an ellipsis on its own. */}
+          {nameMode !== 'off'
+            ? [item.firstName, nameMode === 'full' ? item.lastName : ''].filter(Boolean).map((part, line) => (
+                <Txt
+                  key={line}
+                  w="medium"
+                  size={columns > 5 ? 11 : 12.5}
+                  numberOfLines={1}
+                  style={{ marginTop: line ? 0 : 5, maxWidth: cell - 6, lineHeight: columns > 5 ? 11.5 : 13, includeFontPadding: false }}>
+                  {part}
+                </Txt>
+              ))
+            : null}
+          {/* A finished check has no time left to show. */}
+          {props.showTime && state !== 'satisfied' ? (
+            <Txt
+              w={state === 'overdue' ? 'semibold' : 'regular'}
+              size={columns > 5 ? 10 : 11.5}
+              color={state === 'overdue' ? t.danger : t.muted}
+              style={{ marginTop: nameMode === 'off' ? 5 : 0, lineHeight: columns > 5 ? 12 : 14 }}>
+              {props.time}
+            </Txt>
+          ) : null}
+        </Pressable>
+      </Animated.View>
+    );
+  },
+  (a, b) => {
+    for (const key of Object.keys(a) as (keyof typeof a)[]) {
+      if (key !== 'row' && a[key] !== b[key]) return false;
+    }
+    return a.row === b.row || JSON.stringify(a.row) === JSON.stringify(b.row);
+  },
+);
 
 /** The current time, refreshed every minute so rings and labels keep moving. */
 function useNow(): Date {
@@ -58,6 +137,22 @@ export default function ClocksScreen() {
   const cell = Math.floor((width - SIDE * 2) / columns);
   const nameMode = settings?.clockList.nameMode ?? 'first';
   const showTime = settings?.clockList.showTime ?? true;
+
+  // The slider's choice stays in charge until the stored one has caught up with it, so the grid does not
+  // flick back to its old size for a moment when the slider is let go.
+  const storedColumns = settings?.clockList.columns;
+  useEffect(() => {
+    if (zooming !== null && zooming === storedColumns) setZooming(null);
+  }, [zooming, storedColumns]);
+
+  // Checks glide only when their order changes. When the grid itself is reshaped (the zoom, the name and time
+  // labels, the screen's width) everything simply takes its new place.
+  const shape = `${cell}|${columns}|${nameMode}|${showTime}`;
+  const lastShape = useRef(shape);
+  const reshaped = lastShape.current !== shape;
+  useEffect(() => {
+    lastShape.current = shape;
+  });
 
   // A satisfied clock whose cycle has ended starts its next cycle; store that once it is seen.
   useEffect(() => {
@@ -123,7 +218,7 @@ export default function ClocksScreen() {
               max={MOST}
               onChange={(v) => setZooming(FEWEST + MOST - v)}
               onDone={(v) => {
-                setZooming(null);
+                setZooming(FEWEST + MOST - v);
                 setList({ columns: FEWEST + MOST - v });
               }}
             />
@@ -143,50 +238,21 @@ export default function ClocksScreen() {
           {sorted.map((item) => {
             const state = stateOf(item.clock, now);
             return (
-              // The one that was just tapped travels over the others. Nothing glides while the zoom is being dragged.
-              <Animated.View key={item.personId} layout={zooming === null ? GLIDE : undefined} style={{ zIndex: justChanged(item.personId) ? 1 : 0 }}>
-              <Pressable
-                onPress={() => tap(item)}
-                onLongPress={() => router.push(`/profile/${item.personId}`)}
-                accessibilityLabel={`${fullName(item)}, ${timeLabel(item.clock, now)}. Tap to check, hold to open.`}
-                style={{ width: cell, alignItems: 'center', paddingVertical: 8 }}>
-                <ClockRing
-                  size={cell - (columns > 5 ? 8 : 12)}
-                  state={state}
-                  fraction={fractionRemaining(item.clock, now)}
-                  photoUri={item.photoUri}
-                  firstName={item.firstName}
-                  lastName={item.lastName}
-                  color={item.avatarColor}
-                  icon={item.avatarIcon}
-                  seed={item.personId}
-                  hold={isHeld(item.personId)}
-                />
-                {/* A full name is two lines, first over last, and each shortens with an ellipsis on its own. */}
-                {nameMode !== 'off'
-                  ? [item.firstName, nameMode === 'full' ? item.lastName : ''].filter(Boolean).map((part, line) => (
-                      <Txt
-                        key={line}
-                        w="medium"
-                        size={columns > 5 ? 11 : 12.5}
-                        numberOfLines={1}
-                        style={{ marginTop: line ? 0 : 5, maxWidth: cell - 6, lineHeight: columns > 5 ? 11.5 : 13, includeFontPadding: false }}>
-                        {part}
-                      </Txt>
-                    ))
-                  : null}
-                {/* A finished check has no time left to show. */}
-                {showTime && state !== 'satisfied' ? (
-                  <Txt
-                    w={state === 'overdue' ? 'semibold' : 'regular'}
-                    size={columns > 5 ? 10 : 11.5}
-                    color={state === 'overdue' ? t.danger : t.muted}
-                    style={{ marginTop: nameMode === 'off' ? 5 : 0, lineHeight: columns > 5 ? 12 : 14 }}>
-                    {timeLabel(item.clock, now)}
-                  </Txt>
-                ) : null}
-              </Pressable>
-              </Animated.View>
+              <CheckCell
+                key={item.personId}
+                row={item}
+                state={state}
+                fraction={fractionRemaining(item.clock, now)}
+                time={timeLabel(item.clock, now)}
+                held={isHeld(item.personId)}
+                lifted={justChanged(item.personId)}
+                glide={!reshaped}
+                cell={cell}
+                columns={columns}
+                nameMode={nameMode}
+                showTime={showTime}
+                onTap={tap}
+              />
             );
           })}
         </View>

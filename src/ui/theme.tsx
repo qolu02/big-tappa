@@ -58,7 +58,11 @@ export function ThemeProvider(props: { children: ReactNode }) {
   const storedKey = JSON.stringify(settings?.theme);
   useEffect(() => setLive(null), [storedKey]);
 
-  const choice = live ?? settings?.theme ?? DEFAULT_THEME;
+  // The same stored theme is the same object from one read of the settings to the next, so the palette, and
+  // with it every screen that draws from it, is only remade when a color really changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stored = useMemo(() => settings?.theme, [storedKey]);
+  const choice = live ?? stored ?? DEFAULT_THEME;
   const palette = useMemo(() => derive(choice), [choice]);
 
   const commit = useCallback(

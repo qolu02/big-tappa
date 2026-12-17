@@ -20,11 +20,18 @@ function AlertKeeper() {
       });
     };
     run();
-    const unsubscribe = subscribe(run);
+    // Changes often come in a burst (several checks tapped one after another); wait for a pause and sync once.
+    let pause: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => {
+      clearTimeout(pause);
+      pause = setTimeout(run, 1200);
+    };
+    const unsubscribe = subscribe(soon);
     const appState = AppState.addEventListener('change', (s) => {
       if (s === 'active') run();
     });
     return () => {
+      clearTimeout(pause);
       unsubscribe();
       appState.remove();
     };
@@ -48,7 +55,7 @@ function Screens() {
 
 export default function RootLayout() {
   return (
-    <SQLiteProvider databaseName="habbit.db" onInit={migrate}>
+    <SQLiteProvider databaseName="bigtappa.db" onInit={migrate}>
       <AlertKeeper />
       <ThemeProvider>
         <Screens />

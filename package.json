@@ -1,14 +1,13 @@
 {
-  "name": "habbit",
+  "name": "big-tappa",
   "version": "1.0.0",
+  "license": "MIT",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/archivo": "^0.4.2",
     "@expo-google-fonts/ibm-plex-mono": "^0.4.2",
     "@expo-google-fonts/ibm-plex-sans": "^0.4.1",
-    "@hebcal/core": "^6.17.1",
     "@types/jest": "30.0.0",
-    "date-holidays": "^3.40.1",
     "expo": "~58.1.3",
     "expo-constants": "~58.0.16",
     "expo-document-picker": "~58.0.5",
@@ -40,8 +39,8 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit"
@@ -53,11 +52,7 @@
       "**/__tests__/**/*.test.ts?(x)"
     ],
     "transformIgnorePatterns": [
-      "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@hebcal/.*|temporal-polyfill|temporal-utils|quick-lru))"
-    ],
-    "moduleNameMapper": {
-      "^@hebcal/(core|hdate)$": "<rootDir>/node_modules/@hebcal/$1/dist/esm/index.js",
-      "^@hebcal/noaa$": "<rootDir>/node_modules/@hebcal/noaa/dist/index.js"
-    }
+      "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*))"
+    ]
   }
 }

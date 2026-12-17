@@ -1,5 +1,5 @@
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * A tiny change signal. Every write calls `changed()`, and every screen reading
@@ -18,22 +18,43 @@ export function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export const useDataVersion = () => useSyncExternalStore(subscribe, () => version);
-
-/** Load something from the database and keep it fresh as data changes. */
+/**
+ * Load something from the database and keep it fresh as data changes.
+ *
+ * A change only starts a reload; the screen is redrawn when the new result arrives, not at the moment of the
+ * change. Redrawing every open screen at once on each write made taps wait on each other.
+ */
 export function useQuery<T>(load: (db: SQLiteDatabase) => Promise<T>, deps: unknown[] = []): T | undefined {
   const db = useSQLiteContext();
-  const v = useDataVersion();
   const [value, setValue] = useState<T>();
+  const latest = useRef(load);
+  const held = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    latest.current = load;
+  });
   useEffect(() => {
     let live = true;
-    load(db).then((result) => {
-      if (live) setValue(result);
-    });
+    let newest = 0;
+    const reload = () => {
+      const mine = ++newest;
+      latest.current(db).then((result) => {
+        // A slower, older read must not replace a newer one.
+        if (!live || mine !== newest) return;
+        // Most writes leave most queries' answers as they were (a check tapped does not change the people
+        // list). The same answer keeps the object already held, so the screen is not redrawn for nothing.
+        const text = JSON.stringify(result);
+        if (text === held.current) return;
+        held.current = text;
+        setValue(result);
+      });
+    };
+    reload();
+    const unsubscribe = subscribe(reload);
     return () => {
       live = false;
+      unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, v, ...deps]);
+  }, [db, ...deps]);
   return value;
 }
