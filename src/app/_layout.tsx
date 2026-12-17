@@ -1,10 +1,12 @@
-import { Stack } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { Stack, router } from 'expo-router';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState, View } from 'react-native';
 import { syncAlerts } from '../alerts/sync';
 import { migrate } from '../db/schema';
+import { alertTarget } from '../domain/alerts';
 import { subscribe } from '../db/store';
 import { DialogHost } from '../ui/dialog';
 import { Grain, useTheme } from '../ui/kit';
@@ -39,6 +41,20 @@ function AlertKeeper() {
   return null;
 }
 
+/** A tap on an alert opens what it was about: the person, or the calendar for a holiday. */
+function AlertOpener() {
+  const tapped = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    if (!tapped || tapped.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const target = alertTarget(tapped.notification.request.identifier);
+    // Forget the tap, so coming back to the app later does not open the same page again.
+    Notifications.clearLastNotificationResponse();
+    if (target === 'calendar') router.navigate('/birthdays');
+    else if (target) router.push(`/profile/${target.person}`);
+  }, [tapped]);
+  return null;
+}
+
 function Screens() {
   const t = useTheme();
   return (
@@ -47,6 +63,7 @@ function Screens() {
       {/* Every screen draws its own header band, so the navigator's is off. */}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }} />
       {/* One sheet of paper grain over everything, so every surface shares the same texture. */}
+      <AlertOpener />
       <Grain />
       <DialogHost />
     </View>

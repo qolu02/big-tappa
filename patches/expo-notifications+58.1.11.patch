@@ -1,0 +1,45 @@
+diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
+index 439df8a..3b43524 100644
+--- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
++++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
+@@ -11,10 +11,12 @@ import expo.modules.notifications.notifications.model.Notification
+ import expo.modules.notifications.notifications.model.NotificationRequest
+ import expo.modules.notifications.notifications.triggers.AlarmClockAwareTrigger
+ import expo.modules.notifications.notifications.triggers.ChannelAwareTrigger
++import expo.modules.notifications.notifications.triggers.DateTrigger
+ import expo.modules.notifications.service.NotificationsService
+ import expo.modules.notifications.service.interfaces.SchedulingDelegate
+ import java.io.IOException
+ import java.io.InvalidClassException
++import java.util.Calendar
+ 
+ class ExpoSchedulingDelegate(protected val context: Context) : SchedulingDelegate {
+   protected val store = SharedPreferencesNotificationsStore(context)
+@@ -23,6 +25,13 @@ class ExpoSchedulingDelegate(protected val context: Context) : SchedulingDelegat
+   override fun setupScheduledNotifications() {
+     store.allNotificationRequests.forEach {
+       try {
++        // Big Tappa: this runs when the phone starts. A one-time notification that came due earlier today,
++        // while the phone was off, is shown now. Without this it is dropped below as "not in the future".
++        // One that was shown on time is no longer in the store, so nothing is shown twice.
++        val trigger = it.trigger
++        if (trigger is DateTrigger && cameDueEarlierToday(trigger.timestamp)) {
++          NotificationsService.receive(context, Notification(it))
++        }
+         scheduleNotification(it)
+       } catch (e: Exception) {
+         Log.w("expo-notifications", "Notification ${it.identifier} could not be scheduled: ${e.message}")
+@@ -31,6 +40,13 @@ class ExpoSchedulingDelegate(protected val context: Context) : SchedulingDelegat
+     }
+   }
+ 
++  private fun cameDueEarlierToday(timestamp: Long): Boolean {
++    val now = Calendar.getInstance()
++    if (timestamp >= now.timeInMillis) return false
++    val due = Calendar.getInstance().apply { timeInMillis = timestamp }
++    return due.get(Calendar.YEAR) == now.get(Calendar.YEAR) && due.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
++  }
++
+   override fun getAllScheduledNotifications(): Collection<NotificationRequest> =
+     store.allNotificationRequests
+ 

@@ -127,3 +127,14 @@ export function planAlerts(
   out.sort((a, b) => a.fireAt.getTime() - b.fireAt.getTime());
   return out.slice(0, MAX_ALERTS);
 }
+
+/**
+ * Where tapping an alert should take someone, read from the alert's key: a birthday or a check opens
+ * that person's page, a holiday opens the calendar. Null for a key this app did not make.
+ */
+export function alertTarget(key: string): { person: string } | 'calendar' | null {
+  const [kind, id] = key.split(':');
+  if ((kind === 'birthday' || kind === 'clock') && id) return { person: id };
+  if (kind === 'holiday') return 'calendar';
+  return null;
+}

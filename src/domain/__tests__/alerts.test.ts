@@ -116,3 +116,11 @@ describe('planAlerts', () => {
     }
   });
 });
+
+test('an alert\'s key says where a tap on it leads', () => {
+  const { alertTarget } = require('../alerts');
+  expect(alertTarget('birthday:abc-1:2026-12-19:0')).toEqual({ person: 'abc-1' });
+  expect(alertTarget('clock:abc-1:2026-12-19:3')).toEqual({ person: 'abc-1' });
+  expect(alertTarget('holiday:Purim:2027-03-23:0')).toBe('calendar');
+  expect(alertTarget('something else')).toBeNull();
+});
