@@ -11,7 +11,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#403026",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -28,7 +28,10 @@
       "expo-font",
       [
         "expo-notifications",
-        {}
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#418B86"
+        }
       ],
       [
         "expo-image-picker",
@@ -36,6 +39,14 @@
           "photosPermission": "Big Tappa uses your photos only to set a picture for a person. Big Tappa never uploads them.",
           "cameraPermission": false,
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "backgroundColor": "#403026"
         }
       ]
     ],

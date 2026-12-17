@@ -54,3 +54,9 @@ describe('lead times', () => {
     expect(parseCount('soon')).toBeNull();
   });
 });
+
+test('a short name fits one line and a long one does not', () => {
+  const { fitsOneLine } = require('../text');
+  expect(fitsOneLine('Priya Nair', 12.5, 80)).toBe(true);
+  expect(fitsOneLine('Bartholomew Featherstonehaugh', 12.5, 80)).toBe(false);
+});

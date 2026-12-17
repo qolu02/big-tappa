@@ -5,11 +5,9 @@ import { useEffect, useRef, useState } from 'react';
  * A tiny change signal. Every write calls `changed()`, and every screen reading
  * through `useQuery` reloads. Simple, and plenty for a personal-sized database.
  */
-let version = 0;
 const listeners = new Set<() => void>();
 
 export function changed(): void {
-  version++;
   listeners.forEach((l) => l());
 }
 

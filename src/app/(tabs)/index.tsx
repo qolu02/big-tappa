@@ -1,3 +1,4 @@
+import { fitsOneLine } from '../../domain/text';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -36,6 +37,13 @@ type Row = ClockRow & { name: string };
  * One check in the grid. A tap, or the minute passing, changes one or two checks; the rest are left as drawn.
  * `row` is a fresh object on every read of the database, so it is compared by what it holds.
  */
+/** The lines a name is written on: one when the whole name fits the width, else first over last. */
+function nameLines(first: string, last: string, size: number, width: number): string[] {
+  const parts = [first, last].filter(Boolean);
+  const whole = parts.join(' ');
+  return fitsOneLine(whole, size, width) ? [whole] : parts;
+}
+
 const CheckCell = memo(
   function CheckCell(props: {
     row: Row;
@@ -74,9 +82,10 @@ const CheckCell = memo(
             seed={item.personId}
             hold={props.held}
           />
-          {/* A full name is two lines, first over last, and each shortens with an ellipsis on its own. */}
+          {/* A full name stays on one line when it fits. Otherwise it is two lines, first over last, and each
+              shortens with an ellipsis on its own. */}
           {nameMode !== 'off'
-            ? [item.firstName, nameMode === 'full' ? item.lastName : ''].filter(Boolean).map((part, line) => (
+            ? nameLines(item.firstName, nameMode === 'full' ? item.lastName : '', columns > 5 ? 11 : 12.5, cell - 6).map((part, line) => (
                 <Txt
                   key={line}
                   w="medium"
@@ -164,7 +173,6 @@ export default function ClocksScreen() {
 
   const sorted = useMemo(
     () => sortByUrgency((clocks ?? []).map((c) => ({ ...current(c), name: fullName(c) })), now),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [clocks, now, current],
   );
 

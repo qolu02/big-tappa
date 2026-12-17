@@ -20,9 +20,9 @@ const UNITS = { days: 'day', weeks: 'week', months: 'month' } as const;
 
 /** One thing known about the person: an icon, what it is, and what was written. */
 function Fact(props: { icon?: IconName; name: string; children: string }) {
+  const t = useTheme();
   // Nothing written, nothing shown.
   if (!props.children.trim()) return null;
-  const t = useTheme();
   return (
     <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 9 }}>
       <View style={{ width: 20, alignItems: 'center', paddingTop: 2 }}>{props.icon ? <Icon name={props.icon} size={16} color={t.accentInk} /> : null}</View>

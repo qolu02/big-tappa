@@ -121,6 +121,9 @@ export function fractionRemaining(clock: Clock, now: Date): number {
  * empty. The colors are kept dim and low in saturation, like construction paper.
  * A satisfied clock is drawn in the theme's own neutral, so it has no color here.
  */
+/** The light an overdue ring gives off. */
+export const OVERDUE_GLOW = 'hsla(8, 78%, 56%, 0.62)';
+
 export function ringColor(state: ClockState, fraction: number): string {
   if (state === 'satisfied') return '#8f8a84';
   if (state === 'overdue') return 'hsl(6, 40%, 46%)';

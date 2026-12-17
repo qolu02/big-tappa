@@ -47,3 +47,6 @@ yarn-error.*
 /docs
 /PROJECT_BRIEF.md
 /AGENTS.md
+
+# Store listing drafts and the staged screenshots they are made from
+/store

@@ -9,6 +9,8 @@ module.exports = ({ config }) => {
         ...(config.android?.blockedPermissions ?? []),
         'android.permission.INTERNET',
         'android.permission.ACCESS_NETWORK_STATE',
+        // Lets an app draw over other apps. Only the development tools use it, for their error overlay.
+        'android.permission.SYSTEM_ALERT_WINDOW',
       ],
     };
   }

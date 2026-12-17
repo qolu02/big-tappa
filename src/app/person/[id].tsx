@@ -21,7 +21,7 @@ import {
   savePerson,
 } from '../../db/repo';
 import { changed, useQuery } from '../../db/store';
-import { daysInMonth, toDay } from '../../domain/days';
+import { toDay } from '../../domain/days';
 import { ordinal } from '../../domain/text';
 import { type Birthday, isDayText, isYearText } from '../../domain/birthdays';
 import { AVATAR_TONES, type ColorMode, type HSL, avatarColors, parseColor, toHex, toneFor } from '../../domain/theme';

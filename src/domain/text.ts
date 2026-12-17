@@ -56,3 +56,11 @@ export function parseCount(text: string): number | null {
   const m = /^\s*(\d{1,4})\b/.exec(text);
   return m ? Number(m[1]) : null;
 }
+
+/**
+ * Whether a name can be written on one line of the given width without being cut short.
+ * A guess from the letter count: the medium weight of Archivo runs a little over half its size per letter.
+ */
+export function fitsOneLine(name: string, size: number, width: number): boolean {
+  return name.length * size * 0.58 <= width;
+}

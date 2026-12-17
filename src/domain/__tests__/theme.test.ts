@@ -42,7 +42,7 @@ describe('theme colors', () => {
   });
 
   it('recognizes a preset and falls back on bad stored values', () => {
-    expect(presetOf(DEFAULT_THEME)?.key).toBe('ink-oat');
+    expect(presetOf(DEFAULT_THEME)?.key).toBe('teal-coffee');
     expect(presetOf({ ...DEFAULT_THEME, accent: { h: 1, s: 2, l: 3 } })).toBeUndefined();
     expect(readTheme(undefined)).toEqual(DEFAULT_THEME);
     expect(readTheme({ ground: { h: 'x' }, accent: null })).toEqual(DEFAULT_THEME);

@@ -60,7 +60,8 @@ export default function PeopleScreen() {
           </ScrollView>
         </View>
       ) : (
-        <View style={{ height: 10 }} />
+        // With no one here the gap matches the Checks screen's, so the two empty screens are drawn alike.
+        <View style={{ height: none ? 6 : 10 }} />
       )}
 
       <FlatList

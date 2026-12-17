@@ -623,7 +623,7 @@ export function Avatar(props: {
   seed: string;
   /** An icon from the picker, shown instead of initials. */
   icon?: string | null;
-  /** Light it from above like a raised button, with no shadow under it. For discs lying on a card; not inside a clock ring. */
+  /** Light it gently from above, all within the disc: no shadow under it. For discs lying on a card; not inside a clock ring. */
   shaded?: boolean;
 }) {
   const t = useTheme();
@@ -643,7 +643,7 @@ export function Avatar(props: {
         props.shaded && {
           boxShadow: [
             { offsetX: 0, offsetY: 1, blurRadius: 0, spreadDistance: 0, color: t.glint, inset: true },
-            { offsetX: 0, offsetY: 12, blurRadius: 16, spreadDistance: -8, color: t.lit, inset: true },
+            { offsetX: 0, offsetY: size * 0.3, blurRadius: size * 0.4, spreadDistance: -size * 0.18, color: t.lit, inset: true },
           ],
         },
       ]}>
@@ -689,7 +689,8 @@ export function Empty(props: { icon: IconName; title: string; action?: ReactNode
       <Txt w="bold" size={18} style={{ textAlign: 'center' }}>
         {props.title}
       </Txt>
-      {props.action ? <View style={{ marginTop: 10 }}>{props.action}</View> : null}
+      {/* One width for the button on every empty screen, whatever its label. */}
+      {props.action ? <View style={{ marginTop: 10, width: 190 }}>{props.action}</View> : null}
     </View>
   );
 }

@@ -25,17 +25,18 @@ export interface ThemePreset extends ThemeChoice {
 }
 
 export const PRESETS: ThemePreset[] = [
-  { key: 'ink-oat', name: 'Ink', ground: { h: 35, s: 28, l: 83 }, accent: { h: 0, s: 0, l: 20 } },
   { key: 'teal-coffee', name: 'Teal on coffee', ground: { h: 24, s: 26, l: 20 }, accent: { h: 176, s: 36, l: 40 } },
+  { key: 'ink-oat', name: 'Ink', ground: { h: 35, s: 28, l: 83 }, accent: { h: 0, s: 0, l: 20 } },
   { key: 'mustard-navy', name: 'Mustard on navy', ground: { h: 222, s: 28, l: 20 }, accent: { h: 42, s: 50, l: 52 } },
   { key: 'olive-charcoal', name: 'Olive on charcoal', ground: { h: 60, s: 4, l: 17 }, accent: { h: 72, s: 32, l: 46 } },
-  { key: 'rose-plum', name: 'Rose on plum', ground: { h: 300, s: 18, l: 20 }, accent: { h: 345, s: 40, l: 62 } },
   { key: 'emerald-oat', name: 'Emerald on oat', ground: { h: 36, s: 28, l: 83 }, accent: { h: 155, s: 37, l: 51 } },
   { key: 'plum-oat', name: 'Plum on oat', ground: { h: 36, s: 28, l: 83 }, accent: { h: 318, s: 26, l: 38 } },
   { key: 'forest-sand', name: 'Forest on sand', ground: { h: 46, s: 30, l: 80 }, accent: { h: 150, s: 30, l: 30 } },
 ];
 
-export const DEFAULT_THEME: ThemeChoice = { ground: PRESETS[0].ground, accent: PRESETS[0].accent };
+/** Teal on coffee: the colors of the app's icon. */
+const FIRST = PRESETS.find((p) => p.key === 'teal-coffee') ?? PRESETS[0];
+export const DEFAULT_THEME: ThemeChoice = { ground: FIRST.ground, accent: FIRST.accent };
 
 /** Limits for the color dials. */
 export const DIAL_LIMITS = { s: { min: 0, max: 100 }, l: { min: 5, max: 95 } } as const;

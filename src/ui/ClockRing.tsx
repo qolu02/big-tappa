@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
-import { type ClockState, ringColor } from '../domain/clock';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import { type ClockState, OVERDUE_GLOW, ringColor } from '../domain/clock';
 import { Avatar, Icon, cut, useTheme } from './kit';
 import { HOLD_MS } from './useCheckTap';
 
@@ -50,19 +50,48 @@ export function ClockRing(props: {
   }, [props.hold, run]);
   const color = state === 'satisfied' ? t.quiet : ringColor(state, props.fraction);
 
+  const dash = `${circumference * shown} ${circumference * (1 - shown)}`;
+
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      {/* An overdue ring glows. Drawn only then, so the shadow is there from the view's first frame. */}
+      {state === 'overdue' && !props.hold ? (
+        <View
+          style={{
+            position: 'absolute',
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            boxShadow: [{ offsetX: 0, offsetY: 0, blurRadius: Math.max(8, size * 0.16), spreadDistance: Math.max(1, size * 0.015), color: OVERDUE_GLOW }],
+          }}
+        />
+      ) : null}
       <View
         style={[{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: t.sunk }, cut(t)]}
       />
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Defs>
+          {/* Light from above: the top of the strip is a little brighter and the bottom a little darker. Kept faint. */}
+          <LinearGradient id="lit" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#fff" stopOpacity={0.07} />
+            <Stop offset="0.5" stopColor="#fff" stopOpacity={0} />
+            <Stop offset="0.5" stopColor="#000" stopOpacity={0} />
+            <Stop offset="1" stopColor="#000" stopOpacity={0.1} />
+          </LinearGradient>
+        </Defs>
         {/* The strip is used up clockwise from twelve o'clock, the way a clock hand travels: what is left runs
-            from the hand's position round to twelve. Strip and face are flat: no shading on either. */}
+            from the hand's position round to twelve. The face is flat; the strip is lit, so that a full ring,
+            with none of the groove showing, still has depth. */}
         {props.hold ? (
           // Starts at twelve and is used up clockwise, like the strip, as the hold runs out.
           <AnimatedCircle cx={size / 2} cy={size / 2} r={radius} stroke={t.quiet} strokeWidth={stroke} strokeLinecap="butt" fill="none" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={run.interpolate({ inputRange: [0, 1], outputRange: [0, -circumference] })} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
         ) : (
-          <Circle cx={size / 2} cy={size / 2} r={radius} stroke={color} strokeWidth={stroke} strokeLinecap="butt" fill="none" strokeDasharray={`${circumference * shown} ${circumference * (1 - shown)}`} strokeDashoffset={-circumference * start} />
+          <Circle cx={size / 2} cy={size / 2} r={radius} stroke={color} strokeWidth={stroke} strokeLinecap="butt" fill="none" strokeDasharray={dash} strokeDashoffset={-circumference * start} />
+        )}
+        {props.hold ? null : (
+          <>
+            <Circle cx={size / 2} cy={size / 2} r={radius} stroke="url(#lit)" strokeWidth={stroke} strokeLinecap="butt" fill="none" strokeDasharray={dash} strokeDashoffset={-circumference * start} />
+          </>
         )}
         {/* A thin line round the outside of the groove. */}
         <Circle cx={size / 2} cy={size / 2} r={size / 2 - 0.5} stroke={t.edge} strokeWidth={1} fill="none" />
