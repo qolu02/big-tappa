@@ -3,7 +3,7 @@ import { Stack, router } from 'expo-router';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Keyboard, TextInput, View } from 'react-native';
 import { syncAlerts } from '../alerts/sync';
 import { migrate } from '../db/schema';
 import { alertTarget } from '../domain/alerts';
@@ -55,10 +55,25 @@ function AlertOpener() {
   return null;
 }
 
+/** The box being typed in, if any. */
+const typingIn = () => TextInput.State.currentlyFocusedInput();
+
 function Screens() {
   const t = useTheme();
+  // Closing the keyboard (the phone's back button or its own hide key) leaves a box focused on Android, cursor
+  // still blinking. Finish the edit instead.
+  useEffect(() => {
+    const hidden = Keyboard.addListener('keyboardDidHide', () => typingIn()?.blur());
+    return () => hidden.remove();
+  }, []);
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <View
+      style={{ flex: 1, backgroundColor: t.bg }}
+      // A touch anywhere but the box being typed in finishes the edit. The touch itself still goes where it was aimed.
+      onTouchStart={(event) => {
+        const box = typingIn();
+        if (box && event.target !== box) box.blur();
+      }}>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
       {/* Every screen draws its own header band, so the navigator's is off. */}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }} />

@@ -318,7 +318,7 @@ export default function PersonScreen() {
   );
 
   const remove = () =>
-    dialog('Delete this person?', 'Their notes, photo and check are deleted too. This cannot be undone.', [
+    dialog('Delete this person?', 'Their notes, photo and loop are deleted too. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -490,8 +490,8 @@ export default function PersonScreen() {
           </Section>
 
           <Section>
-            <Line title="Check" icon="clock">
-              <Toggle value={clockOn} onChange={setClockOn} label="Keep a check" />
+            <Line title="Loop" icon="clock">
+              <Toggle value={clockOn} onChange={setClockOn} label="Keep a loop" />
             </Line>
             {clockOn ? (
               <>

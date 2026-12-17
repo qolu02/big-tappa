@@ -68,10 +68,10 @@ export default function AlertsScreen() {
       </Section>
 
       <Section>
-        <Line title="Checks">
+        <Line title="Loops">
           <Toggle
             value={alerts.checkLeads.length > 0}
-            label="Check alerts"
+            label="Loop alerts"
             onChange={async (on) => {
               if (on && !(await allowed())) return;
               update({ checkLeads: on ? [0] : [] });

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Halftone, Icon, type IconName, radius, useTheme, pop } from '../../ui/kit';
 
 const TABS: Record<string, { title: string; icon: IconName }> = {
-  index: { title: 'Checks', icon: 'clock' },
+  index: { title: 'Loops', icon: 'clock' },
   people: { title: 'People', icon: 'people' },
   birthdays: { title: 'Birthdays', icon: 'calendar' },
   settings: { title: 'Settings', icon: 'settings' },

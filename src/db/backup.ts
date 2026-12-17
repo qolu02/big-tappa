@@ -60,7 +60,7 @@ export function parseBackup(text: string): ParseResult {
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const summary = [
     count(b.tables.people.length, 'person', 'people'),
-    count(b.tables.clocks.length, 'check', 'checks'),
+    count(b.tables.clocks.length, 'loop', 'loops'),
     count(b.tables.groups.length, 'group', 'groups'),
   ].join(', ');
   return { ok: true, backup: { ...(b as Backup), photos: b.photos ?? {} }, summary };

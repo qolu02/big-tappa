@@ -81,7 +81,7 @@ export default function Profile() {
   };
 
   const remove = () =>
-    dialog('Remove this check?', `${fullName(person)} stays in People.`, [
+    dialog('Remove this loop?', `${fullName(person)} stays in People.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',
@@ -151,7 +151,7 @@ export default function Profile() {
               {canStillUndo(row, Date.now()) && !isHeld(id) ? <Button label="Undo" icon="undo" onPress={() => undoLast(row)} style={{ marginTop: 10 }} /> : null}
             </View>
             <View style={{ position: 'absolute', top: 8, right: 8 }}>
-              <IconButton icon={settingUp ? 'close' : 'settings'} label="Check settings" size={38} onPress={() => setSettingUp(!settingUp)} />
+              <IconButton icon={settingUp ? 'close' : 'settings'} label="Loop settings" size={38} onPress={() => setSettingUp(!settingUp)} />
             </View>
             {settingUp ? (
               <View style={{ marginTop: 18, gap: 14 }}>
@@ -166,7 +166,7 @@ export default function Profile() {
                   }}
                   onChange={save}
                 />
-                <Button label="Remove check" icon="trash" kind="danger" onPress={remove} />
+                <Button label="Remove loop" icon="trash" kind="danger" onPress={remove} />
               </View>
             ) : null}
           </Card>

@@ -203,7 +203,7 @@ export default function ClocksScreen() {
 
   return (
     <Screen>
-      <Header title="Checks" right={<IconButton icon="plus" kind="accent" label="Add a check" onPress={() => setAdding(true)} />} />
+      <Header title="Loops" right={<IconButton icon="plus" kind="accent" label="Add a loop" onPress={() => setAdding(true)} />} />
 
       {sorted.length > 0 ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 }}>
@@ -238,8 +238,8 @@ export default function ClocksScreen() {
         {clocks !== undefined && sorted.length === 0 ? (
           <Empty
             icon="clock"
-            title="No checks yet"
-            action={<Button label="Add a check" icon="plus" kind="primary" onPress={() => setAdding(true)} />}
+            title="No loops yet"
+            action={<Button label="Add a loop" icon="plus" kind="primary" onPress={() => setAdding(true)} />}
           />
         ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -266,7 +266,7 @@ export default function ClocksScreen() {
         </View>
       </ScrollView>
 
-      <Sheet visible={adding} onClose={() => setAdding(false)} title="Start a check">
+      <Sheet visible={adding} onClose={() => setAdding(false)} title="Start a loop">
         <ScrollView>
           {withoutClock.map((p) => (
             <Pressable

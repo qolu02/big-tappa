@@ -1,8 +1,8 @@
 # Big Tappa
 
-An Android app for keeping in touch with people. Give someone a check, such as "every two weeks", and tap it when you have talked. The ring runs down until you do.
+An Android app for keeping in touch with people. Give someone a loop, such as "every two weeks", and tap it when you have talked. The ring runs down until you do.
 
-- **Checks** for each person, with an optional reminder.
+- **Loops** for each person, with an optional reminder.
 - **Birthdays** and holidays on a calendar.
 - **People** with photos, groups, cities and your own fields.
 - **Themes** made from two colors.
