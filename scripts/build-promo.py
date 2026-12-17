@@ -27,7 +27,7 @@ SHOTS = [
     ('checks', 'top', 400, hsl(176, 36, 40), hsl(24, 26, 12), 'Don’t drop grandma or your old school friends.', 'Set a loop, like every two months.'),
     ('people', 'top', 400, hsl(0, 0, 20), hsl(35, 28, 90), 'Family, friends. Even acquaintances.', ''),
     ('birthdays', 'top', 400, hsl(42, 50, 52), hsl(222, 28, 14), 'One place to remember all their birthdays.', ''),
-    ('profile', 'bottom', 404, hsl(318, 26, 38), hsl(36, 28, 92), 'Don’t forget what Steve majored in.', ''),
+    ('profile', 'bottom', 404, hsl(318, 26, 38), hsl(36, 28, 92), 'Stop forgetting what Steve majored in.', ''),
     ('theme', 'top', 400, hsl(72, 32, 46), hsl(60, 4, 11), 'Custom colors!', ''),
     ('checks2', 'bottom', 474, hsl(150, 30, 30), hsl(46, 30, 92), 'No account and no internet.', 'I can never get your data.'),
 ]
