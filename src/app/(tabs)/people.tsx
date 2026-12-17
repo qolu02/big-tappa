@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { FlatList, ScrollView, TextInput, View } from 'react-native';
+import { Pressable } from '../../ui/Press';
 import { fullName, listGroups, listPeople } from '../../db/repo';
 import { useQuery } from '../../db/store';
 import { Avatar, Button, Chip, Empty, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';

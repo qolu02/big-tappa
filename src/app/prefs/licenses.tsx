@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, View } from 'react-native';
+import { Pressable } from '../../ui/Press';
 import data from '../../../assets/data/licenses.json';
 import { Header, Screen, Txt, useTheme } from '../../ui/kit';
 

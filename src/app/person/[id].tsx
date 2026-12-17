@@ -4,7 +4,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, ScrollView, View } from 'react-native';
+import { Pressable } from '../../ui/Press';
 import { keepPhoto, removePhoto } from '../../db/photos';
 import {
   type City,

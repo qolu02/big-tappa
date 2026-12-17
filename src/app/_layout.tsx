@@ -7,8 +7,10 @@ import { AppState, Keyboard, TextInput, View } from 'react-native';
 import { syncAlerts } from '../alerts/sync';
 import { migrate } from '../db/schema';
 import { alertTarget } from '../domain/alerts';
-import { subscribe } from '../db/store';
+import { getSettings } from '../db/repo';
+import { subscribe, useQuery } from '../db/store';
 import { DialogHost } from '../ui/dialog';
+import { setSound } from '../ui/sound';
 import { Grain, useTheme } from '../ui/kit';
 import { ThemeProvider } from '../ui/theme';
 
@@ -38,6 +40,15 @@ function AlertKeeper() {
       appState.remove();
     };
   }, [db]);
+  return null;
+}
+
+/** Keeps the pop in step with the Sound switch in Settings. */
+function SoundKeeper() {
+  const sound = useQuery(getSettings)?.sound;
+  useEffect(() => {
+    if (sound !== undefined) setSound(sound);
+  }, [sound]);
   return null;
 }
 
@@ -89,6 +100,7 @@ export default function RootLayout() {
   return (
     <SQLiteProvider databaseName="bigtappa.db" onInit={migrate}>
       <AlertKeeper />
+      <SoundKeeper />
       <ThemeProvider>
         <Screens />
       </ThemeProvider>

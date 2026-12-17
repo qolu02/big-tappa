@@ -1,4 +1,5 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Pressable } from '../../ui/Press';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { getSettings, newId, setSetting } from '../../db/repo';

@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Pressable } from '../../ui/Press';
 import { deleteClock, fullName, getClock, getFieldValues, getPerson, listFields, listGroups, saveClock } from '../../db/repo';
 import { changed, useQuery } from '../../db/store';
 import { ageOn, nextBirthday } from '../../domain/birthdays';

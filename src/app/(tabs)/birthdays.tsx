@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { memo, useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Pressable } from '../../ui/Press';
 import { useSQLiteContext } from 'expo-sqlite';
 import { fullName, getSettings, listPeople, setSetting } from '../../db/repo';
 import { changed, useQuery } from '../../db/store';

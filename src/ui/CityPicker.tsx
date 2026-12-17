@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Modal, Pressable, View } from 'react-native';
+import { FlatList, Modal, View } from 'react-native';
+import { Pressable } from './Press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { City } from '../db/repo';
 import { Grain, Header, Icon, Input, Txt, useTheme } from './kit';

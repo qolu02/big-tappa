@@ -73,6 +73,8 @@ export interface AppSettings {
   theme: ThemeChoice;
   /** Themes the user has saved under their own names. */
   savedThemes: ThemePreset[];
+  /** Whether a press makes its pop. */
+  sound: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -82,6 +84,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   calendar: { birthdays: true, holidays: true },
   theme: DEFAULT_THEME,
   savedThemes: [],
+  sound: true,
 };
 
 export const fullName = (p: { firstName: string; lastName: string }) =>
@@ -415,6 +418,7 @@ export async function getSettings(db: SQLiteDatabase): Promise<AppSettings> {
     calendar: { ...DEFAULT_SETTINGS.calendar, ...(stored.calendar as object) },
     theme: readTheme(stored.theme),
     savedThemes: readSavedThemes(stored.savedThemes),
+    sound: typeof stored.sound === 'boolean' ? stored.sound : DEFAULT_SETTINGS.sound,
   };
 }
 

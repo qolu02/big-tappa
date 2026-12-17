@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../ui/Press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Halftone, Icon, type IconName, radius, useTheme, pop } from '../../ui/kit';
 

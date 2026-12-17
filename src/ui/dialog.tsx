@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, View } from 'react-native';
+import { Alert, Modal, View } from 'react-native';
+import { Pressable } from './Press';
 import { Button, Grain, Txt, pop, radius, useTheme } from './kit';
 
 export interface DialogButton {

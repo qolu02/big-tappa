@@ -2,7 +2,8 @@ import { fitsOneLine } from '../../domain/text';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../ui/Press';
 import Animated, { Easing, LinearTransition } from 'react-native-reanimated';
 import {
   type ClockRow,

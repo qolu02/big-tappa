@@ -5,7 +5,6 @@ import {
   Keyboard,
   Modal,
   PanResponder,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -17,6 +16,7 @@ import {
   type ViewStyle,
   useWindowDimensions,
 } from 'react-native';
+import { Pressable } from './Press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { type Palette, avatarColors } from '../domain/theme';

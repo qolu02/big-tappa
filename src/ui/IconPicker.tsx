@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { Pressable } from './Press';
 import { ICON_GROUPS, type IconName } from './icons';
 import { Icon, Sheet, Txt, cut, pop, radius, useTheme } from './kit';
 

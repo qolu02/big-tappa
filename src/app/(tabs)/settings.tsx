@@ -1,13 +1,15 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { ScrollView, View } from 'react-native';
-import { getSettings, listFields, listGroups } from '../../db/repo';
-import { useQuery } from '../../db/store';
+import { useSQLiteContext } from 'expo-sqlite';
+import { getSettings, listFields, listGroups, setSetting } from '../../db/repo';
+import { changed, useQuery } from '../../db/store';
 import { PRESETS, sameColor } from '../../domain/theme';
-import { Header, NavRow, Screen } from '../../ui/kit';
+import { Card, Header, Line, NavRow, Screen, Toggle } from '../../ui/kit';
 
 /** The settings menu. Each row opens a page of its own. */
 export default function SettingsScreen() {
+  const db = useSQLiteContext();
   const fields = useQuery(listFields);
   const groups = useQuery(listGroups);
   const settings = useQuery(getSettings);
@@ -54,6 +56,18 @@ export default function SettingsScreen() {
             detail={Constants.expoConfig?.version ?? ''}
             onPress={() => router.push('/prefs/about')}
           />
+          <Card pad={12}>
+            <Line title="Sound">
+              <Toggle
+                value={settings?.sound ?? true}
+                label="Sound"
+                onChange={async (sound) => {
+                  await setSetting(db, 'sound', sound);
+                  changed();
+                }}
+              />
+            </Line>
+          </Card>
         </View>
       </ScrollView>
     </Screen>
