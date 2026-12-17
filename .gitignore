@@ -46,3 +46,4 @@ yarn-error.*
 # The owner's notes and design papers stay on their own machine
 /docs
 /PROJECT_BRIEF.md
+/AGENTS.md
