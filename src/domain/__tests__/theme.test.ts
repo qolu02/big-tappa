@@ -111,3 +111,14 @@ describe('line color on the bands', () => {
     }
   });
 });
+
+test('selected text stays readable on its highlight in every built-in theme', () => {
+  const { PRESETS, derive, contrast, parseColor, toRgb } = require('../theme');
+  const rgb = (hex: string) => toRgb(parseColor(hex));
+  for (const preset of PRESETS) {
+    const p = derive(preset);
+    expect(contrast(rgb(p.ink), rgb(p.select))).toBeGreaterThanOrEqual(4.5);
+    // And it is not simply the well's own color: there is a highlight to see.
+    expect(p.select).not.toBe(p.sunk);
+  }
+});

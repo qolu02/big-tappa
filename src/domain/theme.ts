@@ -130,6 +130,8 @@ export interface Palette {
   hint: string;
   /** The accent as a line color on the ground: same hue, lightened or darkened until it stands out, as text is. */
   accentInk: string;
+  /** Behind selected text in a box: the accent, thinned into the well's own color until the text on it still reads. */
+  select: string;
   /** The accent's opposite on the color wheel, for a second kind of mark (holidays on the calendar). */
   counter: string;
 }
@@ -146,6 +148,20 @@ function offMark(ink: RGB, ground: RGB, card: RGB): RGB {
   let share = 0.82;
   while (share > 0.3 && contrast(mix(ink, ground, share), card) < 1.9) share -= 0.04;
   return mix(ink, ground, share);
+}
+
+/**
+ * The highlight behind selected text. It is the accent laid thinly over the well, so it belongs to the theme,
+ * and it is thinned further for as long as the ink on top of it would be hard to read.
+ */
+function selection(accent: RGB, well: RGB, ink: RGB): RGB {
+  let share = 0.5;
+  let color = mix(well, accent, share);
+  while (contrast(ink, color) < 4.5 && share > 0.1) {
+    share -= 0.05;
+    color = mix(well, accent, share);
+  }
+  return color;
 }
 
 export function derive(choice: ThemeChoice): Palette {
@@ -191,6 +207,7 @@ export function derive(choice: ThemeChoice): Palette {
         ? { h: ground.h, s: clamp(ground.s + 14, 0, 48), l: dark ? 64 : 46 }
         : { h: (accent.h + 180) % 360, s: clamp(accent.s, 30, 48), l: dark ? 64 : 46 },
     ),
+    select: hexOf(selection(accentRgb, toRgb(lighten(ground, dark ? -4 : -6)), inkRgb)),
     lit: dark ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.45)',
   };
 }

@@ -392,7 +392,8 @@ export function Stepper(props: {
         selectTextOnFocus
         keyboardType={props.parse ? 'default' : 'number-pad'}
         accessibilityLabel={props.label}
-        selectionColor={t.accent}
+        selectionColor={t.select}
+        cursorColor={t.accentInk}
         style={[
           { minWidth: props.width ?? 48, height: 38, borderRadius: radius.small, paddingHorizontal: 8, paddingVertical: 0 },
           { backgroundColor: t.sunk, color: t.ink, fontFamily: font.semibold, fontSize: 16, textAlign: 'center' },
@@ -518,7 +519,8 @@ export function Input(props: TextInputProps) {
     <View style={[{ borderRadius: radius.small, backgroundColor: t.sunk, minHeight: 46, justifyContent: 'center' }, cut(t), box as ViewStyle]}>
       <TextInput
         placeholderTextColor={t.hint}
-        selectionColor={t.accent}
+        selectionColor={t.select}
+        cursorColor={t.accentInk}
         {...props}
         style={[
           styles.input,

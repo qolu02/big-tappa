@@ -43,7 +43,8 @@ export default function PeopleScreen() {
               onChangeText={setSearch}
               placeholder="Search"
               placeholderTextColor={t.hint}
-              selectionColor={t.accent}
+              selectionColor={t.select}
+        cursorColor={t.accentInk}
               style={{ flex: 1, height: 46, padding: 0, color: t.ink, fontFamily: search ? font.regular : font.hint, fontSize: search ? 16 : 14, textAlignVertical: 'center', includeFontPadding: false }}
             />
           </View>
