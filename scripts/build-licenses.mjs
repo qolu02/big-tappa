@@ -18,11 +18,12 @@ for (const folder of folders) {
   if (!existsSync(join(folder, 'package.json'))) continue;
   const pkg = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
   if (!pkg.name || packages.has(pkg.name)) continue;
-  const file = readdirSync(folder).find((name) => /^(licen[sc]e|copying)(\.(md|txt))?$/i.test(name));
+  // A font package carries two: one for its code and one, such as LICENSE_FONT, for the typeface itself.
+  const files = readdirSync(folder).filter((name) => /^(licen[sc]e|copying)([-_][a-z]+)?(\.(md|txt))?$/i.test(name)).sort();
   const license = typeof pkg.license === 'string' ? pkg.license : (pkg.license?.type ?? 'See text');
   let text = null;
-  if (file) {
-    const body = readFileSync(join(folder, file), 'utf8').replace(/\r\n/g, '\n').trim();
+  if (files.length) {
+    const body = files.map((file) => readFileSync(join(folder, file), 'utf8').replace(/\r\n/g, '\n').trim()).join('\n\n\n');
     // Many libraries carry the very same words; each wording is stored once.
     if (!seen.has(body)) {
       seen.set(body, texts.length);
