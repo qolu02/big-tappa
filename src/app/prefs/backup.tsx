@@ -1,5 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useSQLiteContext } from 'expo-sqlite';
 import { View } from 'react-native';
@@ -10,19 +10,46 @@ import { Button } from '../../ui/kit';
 import { PrefScreen } from '../../ui/prefs';
 import { dialog } from '../../ui/dialog';
 
+/**
+ * Where the folder picker opens: the phone's Documents folder. Android refuses to hand an app the Downloads
+ * folder itself ("choose another folder"), so starting there would be a dead end; Documents can be used as it is.
+ */
+const DOCUMENTS = 'content://com.android.externalstorage.documents/document/primary%3ADocuments';
+
 export default function BackupScreen() {
   const db = useSQLiteContext();
 
-  const exportData = async () => {
+  const fileName = () => `big-tappa-backup-${toDay(new Date())}.json`;
+  const backupText = async () => JSON.stringify(await buildBackup(db), null, 1);
+
+  /** Writes the backup into a folder the person picks, such as Downloads. */
+  const saveToPhone = async () => {
+    let folder: Directory;
     try {
-      const backup = await buildBackup(db);
-      const file = new File(Paths.cache, `big-tappa-backup-${toDay(new Date())}.json`);
+      folder = await Directory.pickDirectoryAsync(DOCUMENTS);
+    } catch {
+      // Backed out of the folder picker: nothing to do.
+      return;
+    }
+    try {
+      const file = folder.createFile(fileName(), 'application/json');
+      file.write(await backupText());
+      dialog('Saved', file.name);
+    } catch (e) {
+      dialog('Save failed', e instanceof Error ? e.message : 'Something went wrong.');
+    }
+  };
+
+  /** Hands the backup to another app: mail, a drive, a chat. */
+  const shareCopy = async () => {
+    try {
+      const file = new File(Paths.cache, fileName());
       if (file.exists) file.delete();
       file.create();
-      file.write(JSON.stringify(backup, null, 1));
-      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your Big Tappa backup' });
+      file.write(await backupText());
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Share your Big Tappa backup' });
     } catch (e) {
-      dialog('Export failed', e instanceof Error ? e.message : 'Something went wrong.');
+      dialog('Share failed', e instanceof Error ? e.message : 'Something went wrong.');
     }
   };
 
@@ -63,8 +90,9 @@ export default function BackupScreen() {
   return (
     <PrefScreen title="Backup">
       <View style={{ gap: 12 }}>
-        <Button label="Export to a file" icon="upload" kind="primary" onPress={exportData} />
-        <Button label="Import from a file" icon="download" onPress={importData} />
+        <Button label="Save to phone" icon="download" kind="primary" onPress={saveToPhone} />
+        <Button label="Share a copy" icon="external" onPress={shareCopy} />
+        <Button label="Import from a file" icon="upload" onPress={importData} />
       </View>
     </PrefScreen>
   );
