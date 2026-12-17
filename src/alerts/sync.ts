@@ -56,8 +56,26 @@ export function syncAlerts(db: SQLiteDatabase): Promise<void> {
   return running;
 }
 
+/** Whether this run of the app has already asked for permission on its own. */
+let asked = false;
+
+/**
+ * Alerts are on from the start, so nobody has to flip a switch to get them, which means the switch cannot be
+ * the only moment to ask. The first time there is a person to alert about, ask. Once in a run of the app;
+ * the phone itself stops showing the question after it has been refused.
+ */
+async function allowedOrAsk(db: SQLiteDatabase): Promise<boolean> {
+  const now = await Notifications.getPermissionsAsync();
+  if (now.granted) return true;
+  if (asked || !now.canAskAgain) return false;
+  const [people, clocks] = [await listPeople(db), await listClocks(db)];
+  if (!people.some((p) => p.birthday) && clocks.length === 0) return false;
+  asked = true;
+  return (await Notifications.requestPermissionsAsync()).granted;
+}
+
 async function syncOnce(db: SQLiteDatabase): Promise<void> {
-  if (!(await alertsAllowed())) return;
+  if (!(await allowedOrAsk(db))) return;
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL, {
       name: 'Reminders',
