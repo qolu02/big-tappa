@@ -33,6 +33,24 @@ export function parseTime(text: string): number | null {
   return hour * 60 + minute;
 }
 
+/** Minutes after midnight as a clock reading without its half of the day: 540 → "9:00", 780 → "1:00". */
+export function formatClock(minutes: number): string {
+  return formatTime(minutes).replace(/ [AP]M$/, '');
+}
+
+/**
+ * Read a clock time typed beside an AM/PM switch, as minutes after midnight. "9" or "9:30" land in the half
+ * of the day the switch shows; "9pm" or "21:15" say which half themselves and win over the switch.
+ */
+export function parseClock(text: string, pm: boolean): number | null {
+  const read = parseTime(text);
+  if (read === null) return null;
+  const saysHalf = /[ap]/i.test(text) || read >= 13 * 60;
+  if (saysHalf) return read;
+  const hour = Math.floor(read / 60) % 12;
+  return (hour + (pm ? 12 : 0)) * 60 + (read % 60);
+}
+
 export type LeadUnit = 'days' | 'weeks' | 'months';
 /** Lead times are kept in days. A month before is thirty days before. */
 export const LEAD_DAYS: Record<LeadUnit, number> = { days: 1, weeks: 7, months: 30 };

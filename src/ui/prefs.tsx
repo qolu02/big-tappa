@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { Header, IconButton, Input, Screen, Txt, useTheme } from './kit';
 
 /** The frame every settings page shares: a header with a way back, and a scrolling body. */
@@ -8,9 +8,12 @@ export function PrefScreen(props: { title: string; children: ReactNode }) {
   return (
     <Screen>
       <Header title={props.title} onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 44 }} keyboardShouldPersistTaps="handled">
-        {props.children}
-      </ScrollView>
+      {/* The page gives way to the keyboard, so a box being typed in is never underneath it. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 44 }} keyboardShouldPersistTaps="handled">
+          {props.children}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }

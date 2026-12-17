@@ -5,9 +5,9 @@ import { requestAlerts } from '../../alerts/sync';
 import { getSettings, setSetting } from '../../db/repo';
 import { changed, useQuery } from '../../db/store';
 import type { AlertSettings } from '../../domain/alerts';
-import { formatTime, parseTime } from '../../domain/text';
+import { formatClock, parseClock } from '../../domain/text';
 import { Leads } from '../../ui/LeadPicker';
-import { Button, Line, Section, Stepper, Toggle } from '../../ui/kit';
+import { Button, Line, Section, Segmented, Stepper, Toggle } from '../../ui/kit';
 import { PrefScreen } from '../../ui/prefs';
 import { dialog } from '../../ui/dialog';
 
@@ -83,17 +83,29 @@ export default function AlertsScreen() {
 
       <Section>
         <Line title="Time">
-          <Stepper
-            value={alerts.hour * 60 + alerts.minute}
-            min={0}
-            max={23 * 60 + 59}
-            step={15}
-            format={formatTime}
-            parse={parseTime}
-            width={104}
-            label="Time of day for alerts"
-            onChange={(minutes) => update({ hour: Math.floor(minutes / 60), minute: minutes % 60 })}
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Stepper
+              value={alerts.hour * 60 + alerts.minute}
+              min={0}
+              max={23 * 60 + 59}
+              step={15}
+              format={formatClock}
+              parse={(text) => parseClock(text, alerts.hour >= 12)}
+              width={62}
+              label="Time of day for alerts"
+              onChange={(minutes) => update({ hour: Math.floor(minutes / 60), minute: minutes % 60 })}
+            />
+            <View style={{ width: 96 }}>
+              <Segmented
+                options={[
+                  { value: 'am', label: 'AM' },
+                  { value: 'pm', label: 'PM' },
+                ]}
+                value={alerts.hour >= 12 ? 'pm' : 'am'}
+                onChange={(half) => update({ hour: (alerts.hour % 12) + (half === 'pm' ? 12 : 0) })}
+              />
+            </View>
+          </View>
         </Line>
       </Section>
 

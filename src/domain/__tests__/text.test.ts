@@ -60,3 +60,18 @@ test('a short name fits one line and a long one does not', () => {
   expect(fitsOneLine('Priya Nair', 12.5, 80)).toBe(true);
   expect(fitsOneLine('Bartholomew Featherstonehaugh', 12.5, 80)).toBe(false);
 });
+
+test('a clock time beside an AM/PM switch', () => {
+  const { formatClock, parseClock } = require('../text');
+  expect(formatClock(540)).toBe('9:00');
+  expect(formatClock(13 * 60 + 5)).toBe('1:05');
+  expect(formatClock(0)).toBe('12:00');
+  expect(parseClock('9', false)).toBe(9 * 60);
+  expect(parseClock('9:30', true)).toBe(21 * 60 + 30);
+  expect(parseClock('12', false)).toBe(0);
+  expect(parseClock('12', true)).toBe(12 * 60);
+  expect(parseClock('9pm', false)).toBe(21 * 60);
+  expect(parseClock('7 am', true)).toBe(7 * 60);
+  expect(parseClock('21:15', false)).toBe(21 * 60 + 15);
+  expect(parseClock('nope', true)).toBeNull();
+});
