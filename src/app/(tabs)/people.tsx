@@ -1,18 +1,45 @@
 import { open } from '../../ui/nav';
-import { useMemo, useState } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, ScrollView, TextInput, View } from 'react-native';
 import { Pressable } from '../../ui/Press';
-import { fullName, listGroups, listPeople } from '../../db/repo';
-import { useQuery } from '../../db/store';
+import { fullName, getSettings, listClocks, listGroups, listPeople, setSetting } from '../../db/repo';
+import { changed, useQuery } from '../../db/store';
+import { fractionRemaining, normalize, stateOf } from '../../domain/clock';
+import { ClockRing } from '../../ui/ClockRing';
 import { Avatar, Button, Chip, Empty, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
 import { font } from '../../ui/theme';
 
 const ROW = 72;
+/** The room kept for a picture, with its ring or without. */
+const FACE = 50;
+
+/** The current time, refreshed every minute so the rings keep moving. */
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
 
 export default function PeopleScreen() {
   const t = useTheme();
   const people = useQuery(listPeople);
   const groups = useQuery(listGroups);
+  const db = useSQLiteContext();
+  const now = useNow();
+  const clocks = useQuery(listClocks);
+  const settings = useQuery(getSettings);
+  const rings = settings?.peopleList.rings ?? true;
+  const anyLoop = (people ?? []).some((p) => p.hasClock);
+  // Each person's loop as it stands now: one whose period has ended since it was done has started again.
+  const loops = useMemo(() => new Map((clocks ?? []).map((c) => [c.personId, normalize(c.clock, now)])), [clocks, now]);
+  const setRings = async (on: boolean) => {
+    await setSetting(db, 'peopleList', { rings: on });
+    changed();
+  };
   const [search, setSearch] = useState('');
   const [groupId, setGroupId] = useState<string | null>(null);
 
@@ -35,9 +62,9 @@ export default function PeopleScreen() {
       <Header title="People" right={<IconButton icon="plus" kind="accent" label="Add a person" onPress={add} />} />
 
       {!none ? (
-        <View style={{ paddingHorizontal: 14, paddingTop: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 12 }}>
           {/* One well holding the magnifier and the text side by side, so they always share a center line. */}
-          <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingLeft: 16, paddingRight: 6, borderRadius: radius.small, backgroundColor: t.sunk }, cut(t)]}>
+          <View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingLeft: 16, paddingRight: 6, borderRadius: radius.small, backgroundColor: t.sunk }, cut(t)]}>
             <Icon name="search" size={18} color={t.accentInk} />
             <TextInput
               value={search}
@@ -49,6 +76,7 @@ export default function PeopleScreen() {
               style={{ flex: 1, height: 46, padding: 0, color: t.ink, fontFamily: search ? font.regular : font.hint, fontSize: search ? 16 : 14, textAlignVertical: 'center', includeFontPadding: false }}
             />
           </View>
+          {anyLoop ? <IconButton icon="loop" label="Loops" size={34} on={rings} onPress={() => setRings(!rings)} /> : null}
         </View>
       ) : null}
 
@@ -82,16 +110,25 @@ export default function PeopleScreen() {
             </Txt>
           )
         }
-        renderItem={({ item }) => (
+        extraData={[rings, loops]}
+        renderItem={({ item }) => {
+          const loop = rings ? loops.get(item.id) : undefined;
+          return (
           <View style={{ height: ROW, justifyContent: 'center' }}>
             <Pressable
               onPress={() => open(`/profile/${item.id}`)}
               style={({ pressed }) => [
-                { height: ROW - 10, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.large, paddingLeft: 10, paddingRight: 12, backgroundColor: t.raised },
+                { height: ROW - 10, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.large, paddingLeft: 7, paddingRight: 12, backgroundColor: t.raised },
                 pop(t),
                 pressed && { transform: [{ translateY: 1 }] },
               ]}>
-              <Avatar photoUri={item.photoUri} firstName={item.firstName} lastName={item.lastName} size={44} color={item.avatarColor} seed={item.id} icon={item.avatarIcon} shaded />
+              <View style={{ width: FACE, height: FACE, alignItems: 'center', justifyContent: 'center' }}>
+                {loop ? (
+                  <ClockRing size={FACE} state={stateOf(loop, now)} fraction={fractionRemaining(loop, now)} photoUri={item.photoUri} firstName={item.firstName} lastName={item.lastName} color={item.avatarColor} seed={item.id} icon={item.avatarIcon} />
+                ) : (
+                  <Avatar photoUri={item.photoUri} firstName={item.firstName} lastName={item.lastName} size={44} color={item.avatarColor} seed={item.id} icon={item.avatarIcon} shaded />
+                )}
+              </View>
               <View style={{ flex: 1 }}>
                 <Txt w="semibold" size={16} numberOfLines={1}>
                   {fullName(item)}
@@ -102,11 +139,12 @@ export default function PeopleScreen() {
                   </Txt>
                 ) : null}
               </View>
-              {item.hasClock ? <Icon name="clock" size={17} color={t.muted} /> : null}
+              {item.hasClock && !rings ? <Icon name="loop" size={17} color={t.muted} /> : null}
               <Icon name="forward" size={18} color={t.muted} />
             </Pressable>
           </View>
-        )}
+          );
+        }}
       />
     </Screen>
   );

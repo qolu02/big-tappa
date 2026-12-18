@@ -4,19 +4,21 @@ import { photoFromBase64, photoToBase64, removePhoto } from './photos';
 export const BACKUP_FORMAT = 'big-tappa-backup';
 /** What backups were marked with while the app was called Habbit. They are still read. */
 const OLD_FORMATS: string[] = ['habbit-backup'];
-/** 2: checks carry alert_custom and alert_leads. Older backups are still read. */
-export const BACKUP_VERSION = 2;
+/** 2: checks carry alert_custom and alert_leads. 3: tasks. Older backups are still read. */
+export const BACKUP_VERSION = 3;
 
 /** The tables written to a backup, in an order that satisfies their references on import. */
-const TABLES = ['people', 'groups', 'person_groups', 'fields', 'field_values', 'clocks', 'settings'] as const;
+const TABLES = ['people', 'groups', 'person_groups', 'fields', 'field_values', 'clocks', 'tasks', 'settings'] as const;
 type Table = (typeof TABLES)[number];
+/** Tables a backup may be without, because it was made before they existed. */
+const LATER: readonly Table[] = ['tasks'];
 type Row = Record<string, string | number | null>;
 
 export interface Backup {
   format: string;
   version: number;
   exportedAt: string;
-  tables: Record<Table, Row[]>;
+  tables: Record<Exclude<Table, 'tasks'>, Row[]> & { tasks?: Row[] };
   /** Photos by person id, embedded so the file stands alone. */
   photos: Record<string, { data: string; ext: string }>;
 }
@@ -55,6 +57,7 @@ export function parseBackup(text: string): ParseResult {
     return { ok: false, reason: 'This backup was made by a newer version of Big Tappa. Update the app, then import it.' };
   }
   for (const t of TABLES) {
+    if (LATER.includes(t) && b.tables[t] === undefined) continue;
     if (!Array.isArray(b.tables[t])) return { ok: false, reason: `This backup is incomplete (missing ${t}).` };
   }
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -62,6 +65,7 @@ export function parseBackup(text: string): ParseResult {
     count(b.tables.people.length, 'person', 'people'),
     count(b.tables.clocks.length, 'loop', 'loops'),
     count(b.tables.groups.length, 'group', 'groups'),
+    ...(b.tables.tasks?.length ? [count(b.tables.tasks.length, 'task', 'tasks')] : []),
   ].join(', ');
   return { ok: true, backup: { ...(b as Backup), photos: b.photos ?? {} }, summary };
 }
@@ -78,7 +82,7 @@ export async function restoreBackup(db: SQLiteDatabase, backup: Backup): Promise
   await db.withTransactionAsync(async () => {
     for (const t of [...TABLES].reverse()) await db.runAsync(`DELETE FROM ${t}`);
     for (const t of TABLES) {
-      for (const original of backup.tables[t]) {
+      for (const original of backup.tables[t] ?? []) {
         const row = { ...original };
         if (t === 'people') row.photo_uri = photoUris.get(String(row.id)) ?? null;
         // A backup from before checks could follow the usual alerts: one with its own alert keeps it.

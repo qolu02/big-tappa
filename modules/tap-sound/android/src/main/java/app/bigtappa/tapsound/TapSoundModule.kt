@@ -52,9 +52,11 @@ class TapSoundModule : Module() {
       Unit
     }
 
-    Function("play") { name: String ->
+    // `level` is the share of full level, 0 to 1, set by the volume in Settings > Sound.
+    Function("play") { name: String, level: Float ->
       val id = sounds[name] ?: ready()?.let { sounds[name] }
-      if (id != null) pool?.play(id, 1f, 1f, 1, 0, 1f)
+      val loud = level.coerceIn(0f, 1f)
+      if (id != null) pool?.play(id, loud, loud, 1, 0, 1f)
       Unit
     }
 

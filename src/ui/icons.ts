@@ -159,9 +159,13 @@ import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import Download from 'lucide-react-native/icons/download';
 import ExternalLink from 'lucide-react-native/icons/external-link';
 import Hourglass from 'lucide-react-native/icons/hourglass';
+import CaseSensitive from 'lucide-react-native/icons/case-sensitive';
+import { LetterIcon } from './LetterIcon';
 import Image from 'lucide-react-native/icons/image';
 import Info from 'lucide-react-native/icons/info';
 import Volume from 'lucide-react-native/icons/volume-2';
+import VolumeLow from 'lucide-react-native/icons/volume-1';
+import ListChecks from 'lucide-react-native/icons/list-checks';
 import ListPlus from 'lucide-react-native/icons/list-plus';
 import MapPin from 'lucide-react-native/icons/map-pin';
 import Minus from 'lucide-react-native/icons/minus';
@@ -173,6 +177,7 @@ import Settings from 'lucide-react-native/icons/settings';
 import Sparkles from 'lucide-react-native/icons/sparkles';
 import Tags from 'lucide-react-native/icons/tags';
 import Clock from 'lucide-react-native/icons/clock';
+import { LoopIcon } from './LoopIcon';
 import Trash from 'lucide-react-native/icons/trash-2';
 import Type from 'lucide-react-native/icons/type';
 import Undo from 'lucide-react-native/icons/undo-2';
@@ -191,10 +196,14 @@ export const icons = {
   download: Download,
   external: ExternalLink,
   hourglass: Hourglass,
+  'name-first': LetterIcon,
+  'name-full': CaseSensitive,
   image: Image,
   info: Info,
   volume: Volume,
+  volumeLow: VolumeLow,
   fields: ListPlus,
+  tasks: ListChecks,
   pin: MapPin,
   minus: Minus,
   palette: Palette,
@@ -205,6 +214,7 @@ export const icons = {
   holiday: Sparkles,
   tags: Tags,
   clock: Clock,
+  loop: LoopIcon,
   trash: Trash,
   text: Type,
   undo: Undo,

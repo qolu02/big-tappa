@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { type ClockRow, getClock, saveClock } from '../db/repo';
 import { changed } from '../db/store';
+import { type TaskLoopRow, getTaskLoop, saveTaskLoop } from '../db/tasks';
 import { type Clock, canUndo, checkIn, keepRestart, stateOf, undo } from '../domain/clock';
 
 /** How long a restart waits, showing its undo, before it is taken as meant. */
@@ -12,6 +13,19 @@ export const REMEMBER_MS = 60_000;
 /** Long enough for the list to reload after a save. */
 const RELOAD_MS = 1500;
 
+/** A loop that can be tapped: a person's, or a task's. */
+type LoopRow = ClockRow | TaskLoopRow;
+/** Whose loop it is. */
+type Owner = { personId: string } | { taskId: string };
+
+/** What a task's loop goes by here. A person's loop goes by the person's id, which never looks like this. */
+export const taskKey = (taskId: string) => `task:${taskId}`;
+const keyOf = (owner: Owner) => ('taskId' in owner ? taskKey(owner.taskId) : owner.personId);
+const load = (db: SQLiteDatabase, owner: Owner): Promise<LoopRow | null> =>
+  'taskId' in owner ? getTaskLoop(db, owner.taskId) : getClock(db, owner.personId);
+const store = (db: SQLiteDatabase, row: LoopRow, clock: Clock) =>
+  'taskId' in row ? saveTaskLoop(db, row.taskId, clock, row) : saveClock(db, row.personId, clock, row);
+
 /** When each person's last restart went through, for the undo on their page. Kept only while the app is open. */
 const restartedAt = new Map<string, number>();
 
@@ -19,7 +33,7 @@ const restartedAt = new Map<string, number>();
  * Restarts being held, by person. Shared by every screen, so a hold begun on the list is the same hold on the
  * person's page, and it runs out on its own whichever screen is showing.
  */
-const holds = new Map<string, { timer: ReturnType<typeof setTimeout>; clock: Clock; db: SQLiteDatabase }>();
+const holds = new Map<string, { timer: ReturnType<typeof setTimeout>; clock: Clock; db: SQLiteDatabase; owner: Owner }>();
 /** Checks as just changed by a tap, used in place of the stored ones until the stored ones catch up. */
 const ahead = new Map<string, { clock: Clock; mark: object }>();
 let seen = { held: [] as string[], ahead: {} as Record<string, Clock> };
@@ -34,42 +48,43 @@ function watch(watcher: () => void) {
   return () => void watchers.delete(watcher);
 }
 /** Show a check as changed now, save it, and let go of the early copy once the reload has had time to land. */
-async function saveAhead(db: SQLiteDatabase, row: ClockRow, next: Clock) {
+async function saveAhead(db: SQLiteDatabase, row: LoopRow, next: Clock) {
+  const key = keyOf(row);
   const mark = {};
-  ahead.set(row.personId, { clock: next, mark });
-  holds.delete(row.personId);
+  ahead.set(key, { clock: next, mark });
+  holds.delete(key);
   tell();
-  await saveClock(db, row.personId, next, row);
+  await store(db, row, next);
   changed();
   setTimeout(() => {
-    if (ahead.get(row.personId)?.mark !== mark) return;
-    ahead.delete(row.personId);
+    if (ahead.get(key)?.mark !== mark) return;
+    ahead.delete(key);
     tell();
   }, RELOAD_MS);
 }
 
 /** A held restart is taken as meant: save it. Settings changed during the hold (period, mode) are kept. */
-async function settle(personId: string) {
-  const hold = holds.get(personId);
+async function settle(key: string) {
+  const hold = holds.get(key);
   if (!hold) return;
   clearTimeout(hold.timer);
-  const row = await getClock(hold.db, personId);
-  if (holds.get(personId) !== hold) return;
-  restartedAt.set(personId, Date.now());
+  const row = await load(hold.db, hold.owner);
+  if (holds.get(key) !== hold) return;
+  restartedAt.set(key, Date.now());
   if (row) await saveAhead(hold.db, row, keepRestart(row.clock, hold.clock));
   else {
-    holds.delete(personId);
+    holds.delete(key);
     tell();
   }
 }
 // Leaving the app ends every hold at once, so a restart is not lost if the app is then closed.
 AppState.addEventListener('change', (state) => {
-  if (state !== 'active') for (const personId of [...holds.keys()]) void settle(personId);
+  if (state !== 'active') for (const key of [...holds.keys()]) void settle(key);
 });
 
 /** Can this check's last restart still be undone from the person's page? */
-export function canStillUndo(row: ClockRow, nowMs: number): boolean {
-  const at = restartedAt.get(row.personId);
+export function canStillUndo(row: LoopRow, nowMs: number): boolean {
+  const at = restartedAt.get(keyOf(row));
   return at !== undefined && nowMs - at < REMEMBER_MS && canUndo(row.clock);
 }
 
@@ -98,27 +113,29 @@ export function useCheckTap() {
     const timer = setInterval(() => {
       if (restartedAt.size === 0) return;
       const now = Date.now();
-      for (const [personId, at] of restartedAt) if (now - at >= REMEMBER_MS) restartedAt.delete(personId);
+      for (const [key, at] of restartedAt) if (now - at >= REMEMBER_MS) restartedAt.delete(key);
       tick((n) => n + 1);
     }, 5000);
     return () => clearInterval(timer);
   }, []);
 
   const tap = useCallback(
-    async (row: ClockRow) => {
-      const waiting = holds.get(row.personId);
+    async (row: LoopRow) => {
+      const key = keyOf(row);
+      const waiting = holds.get(key);
       if (waiting) {
         // Undo: the restart never happened. An undo has now been used, so the person's page stops offering
         // one for an earlier restart as well.
-        restartedAt.delete(row.personId);
+        restartedAt.delete(key);
         clearTimeout(waiting.timer);
-        holds.delete(row.personId);
+        holds.delete(key);
         tell();
         return;
       }
       const state = stateOf(row.clock, new Date());
       if (row.clock.mode === 'instantReset' || state === 'overdue') {
-        holds.set(row.personId, { timer: setTimeout(() => void settle(row.personId), HOLD_MS), clock: checkIn(row.clock, new Date()), db });
+        const owner: Owner = 'taskId' in row ? { taskId: row.taskId } : { personId: row.personId };
+        holds.set(key, { timer: setTimeout(() => void settle(key), HOLD_MS), clock: checkIn(row.clock, new Date()), db, owner });
         tell();
         return;
       }
@@ -129,8 +146,8 @@ export function useCheckTap() {
 
   /** Take back the last restart, from the person's page. */
   const undoLast = useCallback(
-    async (row: ClockRow) => {
-      restartedAt.delete(row.personId);
+    async (row: LoopRow) => {
+      restartedAt.delete(keyOf(row));
       await saveAhead(db, row, undo(row.clock));
     },
     [db],
@@ -139,10 +156,11 @@ export function useCheckTap() {
   return {
     tap,
     undoLast,
-    isHeld: (personId: string) => held.includes(personId),
+    /** These two take a person's id, or `taskKey(id)` for a task's loop. */
+    isHeld: (key: string) => held.includes(key),
     /** True for the moment after a tap changed this check, while it travels to its new place. */
-    justChanged: (personId: string) => personId in early,
+    justChanged: (key: string) => key in early,
     /** The check as it stands after any tap not yet reloaded. Sort and draw from this. */
-    current: <R extends ClockRow>(row: R): R => (early[row.personId] ? { ...row, clock: early[row.personId] } : row),
+    current: <R extends LoopRow>(row: R): R => (early[keyOf(row)] ? { ...row, clock: early[keyOf(row)] } : row),
   };
 }

@@ -203,22 +203,27 @@ export function IconButton(props: {
   disabled?: boolean;
   /** Drawn in the brand color, like the icons beside field names. */
   brand?: boolean;
+  /** Makes it a switch: raised accent paper while on, a well while off. */
+  on?: boolean;
 }) {
   const t = useTheme();
   const size = props.size ?? 40;
-  const accent = props.kind === 'accent';
+  const accent = props.kind === 'accent' || props.on === true;
+  const off = props.on === false;
   return (
     <Pressable
       onPress={props.onPress}
       disabled={props.disabled}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!props.disabled }}
+      accessibilityState={{ disabled: !!props.disabled, selected: props.on }}
       accessibilityLabel={props.label}
       hitSlop={8}
       style={({ pressed }) => [
         { width: size, height: size, borderRadius: radius.medium, alignItems: 'center', justifyContent: 'center' },
         accent
           ? [{ backgroundColor: t.accent }, pressed ? cut(t) : pop(t), pressed && { transform: [{ translateY: 1 }] }]
+          : off
+            ? [{ backgroundColor: t.sunk }, cut(t)]
           : // Always carries a shadow list, even an invisible one, so pressing never adds a shadow to a view that had none.
             pressed
             ? [{ backgroundColor: t.sunk }, cut(t)]
@@ -226,8 +231,9 @@ export function IconButton(props: {
       ]}>
       <Icon
         name={props.icon}
-        size={Math.min(26, size * 0.62)}
-        color={accent ? t.onAccent : props.kind === 'danger' ? t.danger : props.faded || props.disabled ? t.off : props.brand ? t.accentInk : t.ink}
+        // A switch's icon is drawn smaller, with more of the button round it.
+        size={props.on === undefined ? Math.min(26, size * 0.62) : size * 0.5}
+        color={accent ? t.onAccent : off ? t.muted : props.kind === 'danger' ? t.danger : props.faded || props.disabled ? t.off : props.brand ? t.accentInk : t.ink}
         stroke={2.4}
       />
     </Pressable>
@@ -420,6 +426,8 @@ export function Slider(props: {
   onChange: (value: number) => void;
   onDone: (value: number) => void;
   label: string;
+  /** No press sound on a tap: for a dial that makes its own. */
+  quiet?: boolean;
 }) {
   const t = useTheme();
   const KNOB = props.track ? 28 : 22;
@@ -463,6 +471,7 @@ export function Slider(props: {
   return (
     <View {...responder.panHandlers} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <Pressable
+        quiet={props.quiet}
         onPress={(e) => props.onDone(at(e.nativeEvent.locationX))}
         accessibilityRole="adjustable"
         accessibilityLabel={props.label}

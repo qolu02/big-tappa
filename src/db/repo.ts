@@ -5,7 +5,7 @@ import type { Clock, ClockMode } from '../domain/clock';
 import type { DurationUnit } from '../domain/days';
 import type { HolidaySet } from '../domain/holidays';
 import { DEFAULT_THEME, type ThemeChoice, type ThemePreset, readSavedThemes, readTheme } from '../domain/theme';
-import { DEFAULT_SOUND, type SoundChoice, readSound } from '../domain/sound';
+import { DEFAULT_SOUND, DEFAULT_VOLUME, type SoundChoice, readSound, readVolume } from '../domain/sound';
 
 export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -67,8 +67,11 @@ export type NameMode = 'off' | 'first' | 'full';
 export interface AppSettings {
   alerts: AlertSettings;
   holidaySets: Record<HolidaySet, boolean>;
-  /** How the clocks tab is laid out. `columns` is how many clocks sit in a row. */
-  clockList: { nameMode: NameMode; showTime: boolean; columns: number };
+  /** How the clocks tab is laid out. `columns` is how many clocks sit in a row; `people` and `tasks` are whose loops it shows. */
+  clockList: { nameMode: NameMode; showTime: boolean; columns: number; people: boolean; tasks: boolean };
+  /** Whether the People list and the Tasks list draw each loop's ring round its picture. */
+  peopleList: { rings: boolean };
+  taskList: { rings: boolean };
   /** What the calendar tab shows. */
   calendar: { birthdays: boolean; holidays: boolean };
   theme: ThemeChoice;
@@ -76,16 +79,27 @@ export interface AppSettings {
   savedThemes: ThemePreset[];
   /** The sound a press makes, or 'off'. */
   sound: SoundChoice;
+  /** How loud a press is, from QUIETEST to LOUDEST. */
+  volume: number;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   alerts: DEFAULT_ALERT_SETTINGS,
   holidaySets: { jewish: true, us: true },
-  clockList: { nameMode: 'first', showTime: true, columns: 5 },
+  clockList: { nameMode: 'first', showTime: true, columns: 5, people: true, tasks: true },
+  peopleList: { rings: true },
+  taskList: { rings: true },
   calendar: { birthdays: true, holidays: true },
   theme: DEFAULT_THEME,
   savedThemes: [],
   sound: DEFAULT_SOUND,
+  volume: DEFAULT_VOLUME,
+};
+
+/** A stored on/off choice, or `fallback` when it is missing or is not one. */
+const readFlag = (stored: unknown, key: string, fallback: boolean): boolean => {
+  const value = stored && typeof stored === 'object' ? (stored as Record<string, unknown>)[key] : undefined;
+  return typeof value === 'boolean' ? value : fallback;
 };
 
 export const fullName = (p: { firstName: string; lastName: string }) =>
@@ -416,10 +430,13 @@ export async function getSettings(db: SQLiteDatabase): Promise<AppSettings> {
     alerts: readAlerts(stored.alerts),
     holidaySets: { ...DEFAULT_SETTINGS.holidaySets, ...(stored.holidaySets as object) },
     clockList: { ...DEFAULT_SETTINGS.clockList, ...(stored.clockList as object) },
+    peopleList: { rings: readFlag(stored.peopleList, 'rings', true) },
+    taskList: { rings: readFlag(stored.taskList, 'rings', true) },
     calendar: { ...DEFAULT_SETTINGS.calendar, ...(stored.calendar as object) },
     theme: readTheme(stored.theme),
     savedThemes: readSavedThemes(stored.savedThemes),
     sound: readSound(stored.sound),
+    volume: readVolume(stored.volume),
   };
 }
 

@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 /** Bump when the tables change, and add a step to `migrate`. */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const PREFABS: { key: string; label: string }[] = [
   { key: 'school', label: 'School' },
@@ -11,7 +11,24 @@ export const PREFABS: { key: string; label: string }[] = [
   { key: 'location', label: 'Location' },
 ];
 
-export async function migrate(db: SQLiteDatabase): Promise<void> {
+/** The upgrade in progress, if any. */
+let upgrading: Promise<void> = Promise.resolve();
+
+/**
+ * Bring the database up to date. One at a time: when the app is mounted twice at once (Android can relaunch
+ * the screen while it is starting), the second call waits for the first, and then finds nothing left to do.
+ * Two upgrades at once would each open a transaction on the same connection, which SQLite refuses.
+ */
+export function migrate(db: SQLiteDatabase): Promise<void> {
+  const next = upgrading.then(
+    () => upgrade(db),
+    () => upgrade(db),
+  );
+  upgrading = next;
+  return next;
+}
+
+async function upgrade(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
   // All or nothing: an upgrade that is cut short leaves the database exactly as it was, to be upgraded next time.
   await db.withTransactionAsync(async () => {
@@ -109,6 +126,37 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
   if (version < 6) {
     // A check's own alerts: a JSON list of days before. alert_enabled and alert_lead_days are kept in step for old backups.
     await db.execAsync("ALTER TABLE clocks ADD COLUMN alert_leads TEXT NOT NULL DEFAULT '[]';");
+  }
+
+  if (version < 7) {
+    // Tasks are their own thing, apart from people. A task's loop is kept on the task itself: has_loop says
+    // whether it has one, and the columns after it are that loop, in the same terms as the clocks table.
+    // done_at is when a task without a loop was ticked off.
+    // IF NOT EXISTS: before upgrades were run one at a time, two at once could leave this table made and the
+    // version not moved on.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS tasks (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        icon TEXT,
+        color TEXT,
+        notes TEXT NOT NULL DEFAULT '',
+        done_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        has_loop INTEGER NOT NULL DEFAULT 0,
+        amount INTEGER,
+        unit TEXT,
+        mode TEXT,
+        cycle_start TEXT,
+        satisfied_on TEXT,
+        has_prev INTEGER NOT NULL DEFAULT 0,
+        prev_cycle_start TEXT,
+        prev_satisfied_on TEXT,
+        alert_custom INTEGER NOT NULL DEFAULT 0,
+        alert_leads TEXT NOT NULL DEFAULT '[]'
+      );
+    `);
   }
 
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

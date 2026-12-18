@@ -6,8 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Halftone, Icon, type IconName, radius, useTheme, pop } from '../../ui/kit';
 
 const TABS: Record<string, { title: string; icon: IconName }> = {
-  index: { title: 'Loops', icon: 'clock' },
+  index: { title: 'Loops', icon: 'loop' },
   people: { title: 'People', icon: 'people' },
+  tasks: { title: 'Tasks', icon: 'tasks' },
   birthdays: { title: 'Birthdays', icon: 'calendar' },
   settings: { title: 'Settings', icon: 'settings' },
 };
@@ -74,6 +75,7 @@ export default function TabsLayout() {
     <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: t.bg } }}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="people" />
+      <Tabs.Screen name="tasks" />
       <Tabs.Screen name="birthdays" />
       <Tabs.Screen name="settings" />
     </Tabs>

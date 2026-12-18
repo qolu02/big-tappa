@@ -2,13 +2,14 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { BACKUP_FORMAT, type Backup, parseBackup, restoreBackup } from '../backup';
 import { SCHEMA_VERSION, migrate } from '../schema';
+import { clearDoneTasks, getTask, listTaskLoops, listTasks, removeTaskLoop, saveTask, saveTaskLoop, setTaskDone } from '../tasks';
 
 jest.mock('../photos', () => ({ photoFromBase64: jest.fn(), photoToBase64: jest.fn(), removePhoto: jest.fn() }));
 
 // Node's own SQLite, so the real statements run. Loaded this way because the project has no Node typings.
 interface Raw {
   exec(sql: string): void;
-  prepare(sql: string): { get(): unknown; all(): unknown[]; run(...params: (string | number | null)[]): void };
+  prepare(sql: string): { get(...params: (string | number | null)[]): unknown; all(...params: (string | number | null)[]): unknown[]; run(...params: (string | number | null)[]): void };
 }
 const { DatabaseSync } = jest.requireActual('node:sqlite') as { DatabaseSync: new (path: string) => Raw };
 
@@ -26,8 +27,8 @@ function open(failOn?: { text: string }) {
         raw.exec(one);
       }
     },
-    getFirstAsync: async (sql: string) => raw.prepare(sql).get() ?? null,
-    getAllAsync: async (sql: string) => raw.prepare(sql).all(),
+    getFirstAsync: async (sql: string, params: (string | number | null)[] = []) => raw.prepare(sql).get(...params) ?? null,
+    getAllAsync: async (sql: string, params: (string | number | null)[] = []) => raw.prepare(sql).all(...params),
     runAsync: async (sql: string, params: (string | number | null)[] = []) => {
       check(sql);
       raw.prepare(sql).run(...params);
@@ -55,6 +56,23 @@ describe('upgrading the database', () => {
     expect(version()).toBe(SCHEMA_VERSION);
     expect(columns('clocks')).toEqual(expect.arrayContaining(['alert_custom', 'alert_leads']));
     expect(columns('people')).toEqual(expect.arrayContaining(['avatar_color', 'avatar_icon']));
+    expect(columns('tasks')).toEqual(expect.arrayContaining(['name', 'done_at', 'has_loop', 'cycle_start', 'alert_leads']));
+  });
+
+  it('adds tasks to a database from before them, and leaves its loops as they were', async () => {
+    const { db, raw, version, columns } = open();
+    await migrate(db);
+    // As the last release left it: no tasks table, and someone with a loop.
+    raw.exec('DROP TABLE tasks');
+    raw.exec('PRAGMA user_version = 6');
+    raw.exec("INSERT INTO people (id, first_name, created_at, updated_at) VALUES ('p1', 'Ana', 1, 1)");
+    raw.exec("INSERT INTO clocks (person_id, amount, unit, mode, cycle_start) VALUES ('p1', 2, 'weeks', 'stayGray', '2026-12-01')");
+    const before = raw.prepare('SELECT * FROM clocks').all();
+
+    await migrate(db);
+    expect(version()).toBe(SCHEMA_VERSION);
+    expect(columns('tasks')).toContain('has_loop');
+    expect(raw.prepare('SELECT * FROM clocks').all()).toEqual(before);
   });
 
   it('does nothing to a database that is already current', async () => {
@@ -116,6 +134,110 @@ describe('importing a backup', () => {
     failOn.text = 'INSERT INTO clocks';
     await expect(restoreBackup(db, backup({ ...oldClock, amount: 9, alert_enabled: 0, alert_lead_days: 0 }))).rejects.toThrow('cut short');
     expect(raw.prepare('SELECT amount FROM clocks').get()).toMatchObject({ amount: 2 });
+  });
+});
+
+it('upgrades once when asked twice at the same moment', async () => {
+  const { db } = open();
+  await migrate(db);
+  await db.execAsync('DROP TABLE tasks; PRAGMA user_version = 6');
+  await Promise.all([migrate(db), migrate(db)]);
+  expect((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(SCHEMA_VERSION);
+  expect(await listTasks(db)).toEqual([]);
+});
+
+describe('tasks', () => {
+  const weekly = { duration: { amount: 1, unit: 'weeks' as const }, mode: 'stayGray' as const, cycleStart: '2026-12-15', satisfiedOn: null, previous: null };
+  const plain = { id: 't1', name: 'Renew passport', icon: null, color: null, notes: '', loop: null };
+  const fresh = async () => {
+    const made = open();
+    await migrate(made.db);
+    return made;
+  };
+
+  it('keeps a task as it was saved', async () => {
+    const { db } = await fresh();
+    await saveTask(db, { ...plain, icon: 'plane', color: 'accent', notes: 'Photos first' });
+    expect(await getTask(db, 't1')).toMatchObject({ name: 'Renew passport', icon: 'plane', color: 'accent', notes: 'Photos first', doneAt: null, loop: null });
+  });
+
+  it('keeps a loop on a task, with its alerts', async () => {
+    const { db } = await fresh();
+    await saveTask(db, { ...plain, name: 'Go to the gym', loop: { clock: weekly, alertCustom: true, alertLeads: [0, 1] } });
+    expect((await getTask(db, 't1'))?.loop).toEqual({ clock: weekly, alertCustom: true, alertLeads: [0, 1] });
+    expect(await listTaskLoops(db)).toMatchObject([{ taskId: 't1', name: 'Go to the gym', clock: weekly }]);
+  });
+
+  it('stores a check on a task\'s loop, and what to go back to', async () => {
+    const { db } = await fresh();
+    await saveTask(db, { ...plain, loop: { clock: weekly, alertCustom: false, alertLeads: [] } });
+    const checked = { ...weekly, satisfiedOn: '2026-12-17', previous: { cycleStart: '2026-12-15', satisfiedOn: null } };
+    await saveTaskLoop(db, 't1', checked, { alertCustom: false, alertLeads: [] });
+    expect((await getTask(db, 't1'))?.loop?.clock).toEqual(checked);
+  });
+
+  it('stores the check even when handed the whole row from before it, as a tap does', async () => {
+    const { db } = await fresh();
+    await saveTask(db, { ...plain, loop: { clock: weekly, alertCustom: true, alertLeads: [1] } });
+    const [row] = await listTaskLoops(db);
+    const checked = { ...weekly, satisfiedOn: '2026-12-17', previous: { cycleStart: '2026-12-15', satisfiedOn: null } };
+    await saveTaskLoop(db, 't1', checked, row);
+    expect((await getTask(db, 't1'))?.loop).toEqual({ clock: checked, alertCustom: true, alertLeads: [1] });
+  });
+
+  it('does not give a loop back to a task that lost it while a check was on its way', async () => {
+    const { db } = await fresh();
+    await saveTask(db, { ...plain, loop: { clock: weekly, alertCustom: false, alertLeads: [] } });
+    await removeTaskLoop(db, 't1');
+    await saveTaskLoop(db, 't1', weekly, { alertCustom: false, alertLeads: [] });
+    expect((await getTask(db, 't1'))?.loop).toBeNull();
+  });
+
+  it('ticks a task off and back, and keeps the day it was added through an edit', async () => {
+    const { db } = await fresh();
+    await saveTask(db, plain);
+    const added = (await getTask(db, 't1'))?.createdAt;
+    await setTaskDone(db, 't1', 5000);
+    expect((await getTask(db, 't1'))?.doneAt).toBe(5000);
+    await saveTask(db, { ...plain, name: 'Renew the passport' });
+    expect(await getTask(db, 't1')).toMatchObject({ name: 'Renew the passport', doneAt: 5000, createdAt: added });
+    await setTaskDone(db, 't1', null);
+    expect((await getTask(db, 't1'))?.doneAt).toBeNull();
+  });
+
+  it('a ticked-off task given a loop is no longer finished', async () => {
+    const { db } = await fresh();
+    await saveTask(db, plain);
+    await setTaskDone(db, 't1', 5000);
+    await saveTask(db, { ...plain, loop: { clock: weekly, alertCustom: false, alertLeads: [] } });
+    expect((await getTask(db, 't1'))?.doneAt).toBeNull();
+  });
+
+  it('clears only what has been ticked off', async () => {
+    const { db } = await fresh();
+    await saveTask(db, plain);
+    await saveTask(db, { ...plain, id: 't2', name: 'Fix the bike light' });
+    await saveTask(db, { ...plain, id: 't3', name: 'Go to the gym', loop: { clock: weekly, alertCustom: false, alertLeads: [] } });
+    await setTaskDone(db, 't1', 5000);
+    await clearDoneTasks(db);
+    expect((await listTasks(db)).map((t) => t.id)).toEqual(['t2', 't3']);
+  });
+
+  it('travels in a backup, and a backup from before tasks still imports', async () => {
+    const tables = { people: [], groups: [], person_groups: [], fields: [], field_values: [], clocks: [], settings: [] };
+    const { db } = await fresh();
+    await saveTask(db, { ...plain, loop: { clock: weekly, alertCustom: true, alertLeads: [2] } });
+    const rows = await db.getAllAsync<Record<string, string | number | null>>('SELECT * FROM tasks');
+
+    const other = await fresh();
+    await restoreBackup(other.db, { format: BACKUP_FORMAT, version: 3, exportedAt: '', tables: { ...tables, tasks: rows }, photos: {} });
+    expect(await getTask(other.db, 't1')).toMatchObject({ name: 'Renew passport', loop: { clock: weekly, alertCustom: true, alertLeads: [2] } });
+
+    // An older backup has no tasks: importing it replaces everything, so the tasks go too.
+    const old = parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 2, exportedAt: '', tables, photos: {} }));
+    expect(old.ok).toBe(true);
+    if (old.ok) await restoreBackup(other.db, old.backup);
+    expect(await listTasks(other.db)).toEqual([]);
   });
 });
 

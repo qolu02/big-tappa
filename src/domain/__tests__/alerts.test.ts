@@ -124,3 +124,31 @@ test('an alert\'s key says where a tap on it leads', () => {
   expect(alertTarget('holiday:Purim:2027-03-23:0')).toBe('calendar');
   expect(alertTarget('something else')).toBeNull();
 });
+
+describe('alerts for a task with a loop', () => {
+  const weekly: Clock = { duration: { amount: 1, unit: 'weeks' }, mode: 'stayGray', cycleStart: '2026-12-15', satisfiedOn: null, previous: null };
+  const gym = { id: 't1', name: 'Go to the gym', clock: weekly, alertLeads: [0, 1] };
+
+  test('it is named for the task, and counts back from the last day of the period', () => {
+    const alerts = planAlerts({ ...empty, tasks: [gym] }, at(2026, 12, 17));
+    expect(alerts.map((a) => [a.key, a.title, a.body, a.fireAt])).toEqual([
+      ['task:t1:2026-12-21:1', 'Go to the gym', 'Tomorrow', at(2026, 12, 20, 9)],
+      ['task:t1:2026-12-21:0', 'Go to the gym', 'Today', at(2026, 12, 21, 9)],
+    ]);
+  });
+
+  test('none while it is past its last day, and none without alert times', () => {
+    expect(planAlerts({ ...empty, tasks: [gym] }, at(2026, 12, 25))).toEqual([]);
+    expect(planAlerts({ ...empty, tasks: [{ ...gym, alertLeads: [] }] }, at(2026, 12, 17))).toEqual([]);
+  });
+
+  test('once done for the period, the alerts are for the next one', () => {
+    const alerts = planAlerts({ ...empty, tasks: [{ ...gym, clock: { ...weekly, satisfiedOn: '2026-12-16' }, alertLeads: [0] }] }, at(2026, 12, 17));
+    expect(alerts.map((a) => a.key)).toEqual(['task:t1:2026-12-28:0']);
+  });
+
+  test('a tap on one opens the task', () => {
+    const { alertTarget } = require('../alerts');
+    expect(alertTarget('task:t1:2026-12-21:0')).toEqual({ task: 't1' });
+  });
+});

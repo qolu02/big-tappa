@@ -70,7 +70,7 @@ USED = 0.10
 out = 'assets/'
 
 # The plain square icon (older Android, the store, the web).
-shrink(ring_on(paper(1024), 1024, 840, 146, USED), 1024).save(out + 'icon.png')
+shrink(ring_on(paper(1024), 1024, 790, 137, USED), 1024).save(out + 'icon.png')
 
 # Android's layered icon: the system crops the layers to its own shape, so the ring keeps to the middle.
 shrink(paper(1024), 1024).save(out + 'android-icon-background.png')
@@ -81,8 +81,8 @@ def groove(size, diameter, stroke):
     return shrink(layer, size)
 
 
-groove(1024, 500, 87).save(out + 'android-icon-foreground.png')
-cutout(1024, 500, 87, USED, WHITE).save(out + 'android-icon-monochrome.png')
+groove(1024, 470, 82).save(out + 'android-icon-foreground.png')
+cutout(1024, 470, 82, USED, WHITE).save(out + 'android-icon-monochrome.png')
 
 # While the app starts: the same groove and strip on the coffee ground.
 groove(1024, 560, 98).save(out + 'splash-icon.png')
@@ -90,4 +90,4 @@ groove(1024, 560, 98).save(out + 'splash-icon.png')
 # The status bar draws this in one color, so it is the ring alone, part used, in white.
 cutout(96, 78, 15, 0.22, WHITE).save(out + 'notification-icon.png')
 
-shrink(ring_on(paper(48), 48, 40, 7, USED), 48).save(out + 'favicon.png')
+shrink(ring_on(paper(48), 48, 38, 7, USED), 48).save(out + 'favicon.png')

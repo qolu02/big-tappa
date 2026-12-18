@@ -10,7 +10,7 @@ import { alertTarget } from '../domain/alerts';
 import { getSettings } from '../db/repo';
 import { subscribe, useQuery } from '../db/store';
 import { DialogHost } from '../ui/dialog';
-import { setSound } from '../ui/sound';
+import { setSound, setVolume } from '../ui/sound';
 import { Grain, useTheme } from '../ui/kit';
 import { ThemeProvider } from '../ui/theme';
 
@@ -43,16 +43,21 @@ function AlertKeeper() {
   return null;
 }
 
-/** Keeps the pop in step with the Sound switch in Settings. */
+/** Keeps the press sound and its volume in step with Settings > Sound. */
 function SoundKeeper() {
-  const sound = useQuery(getSettings)?.sound;
+  const settings = useQuery(getSettings);
+  const sound = settings?.sound;
+  const volume = settings?.volume;
   useEffect(() => {
     if (sound !== undefined) setSound(sound);
   }, [sound]);
+  useEffect(() => {
+    if (volume !== undefined) setVolume(volume);
+  }, [volume]);
   return null;
 }
 
-/** A tap on an alert opens what it was about: the person, or the calendar for a holiday. */
+/** A tap on an alert opens what it was about: the person, the task, or the calendar for a holiday. */
 function AlertOpener() {
   const tapped = Notifications.useLastNotificationResponse();
   useEffect(() => {
@@ -61,6 +66,7 @@ function AlertOpener() {
     // Forget the tap, so coming back to the app later does not open the same page again.
     Notifications.clearLastNotificationResponse();
     if (target === 'calendar') router.navigate('/birthdays');
+    else if (target && 'task' in target) router.push(`/task/${target.task}`);
     else if (target) router.push(`/profile/${target.person}`);
   }, [tapped]);
   return null;

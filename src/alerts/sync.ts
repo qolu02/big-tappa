@@ -5,6 +5,7 @@ import { WINDOW_MONTHS, planAlerts } from '../domain/alerts';
 import { addMonths, toDay } from '../domain/days';
 import { listHolidays } from '../domain/holidays';
 import { fullName, getSettings, listClocks, listPeople } from '../db/repo';
+import { listTaskLoops } from '../db/tasks';
 
 const CHANNEL = 'reminders';
 
@@ -61,7 +62,7 @@ let asked = false;
 
 /**
  * Alerts are on from the start, so nobody has to flip a switch to get them, which means the switch cannot be
- * the only moment to ask. The first time there is a person to alert about, ask. Once in a run of the app;
+ * the only moment to ask. The first time there is a person or a task's loop to alert about, ask. Once in a run of the app;
  * the phone itself stops showing the question after it has been refused.
  */
 async function allowedOrAsk(db: SQLiteDatabase): Promise<boolean> {
@@ -69,7 +70,7 @@ async function allowedOrAsk(db: SQLiteDatabase): Promise<boolean> {
   if (now.granted) return true;
   if (asked || !now.canAskAgain) return false;
   const [people, clocks] = [await listPeople(db), await listClocks(db)];
-  if (!people.some((p) => p.birthday) && clocks.length === 0) return false;
+  if (!people.some((p) => p.birthday) && clocks.length === 0 && (await listTaskLoops(db)).length === 0) return false;
   asked = true;
   return (await Notifications.requestPermissionsAsync()).granted;
 }
@@ -85,6 +86,7 @@ async function syncOnce(db: SQLiteDatabase): Promise<void> {
 
   const now = new Date();
   const [people, clocks, settings] = [await listPeople(db), await listClocks(db), await getSettings(db)];
+  const taskLoops = await listTaskLoops(db);
   const today = toDay(now);
   const holidays = listHolidays(settings.holidaySets, today, addMonths(today, WINDOW_MONTHS + 1)).starts;
 
@@ -98,6 +100,8 @@ async function syncOnce(db: SQLiteDatabase): Promise<void> {
         // A check without an alert of its own follows the default from Settings.
         alertLeads: c.alertCustom ? c.alertLeads : settings.alerts.checkLeads,
       })),
+      // A task's loop is alerted about on the same terms: its own times, or the default from Settings.
+      tasks: taskLoops.map((l) => ({ id: l.taskId, name: l.name, clock: l.clock, alertLeads: l.alertCustom ? l.alertLeads : settings.alerts.checkLeads })),
       holidays,
       settings: settings.alerts,
     },
