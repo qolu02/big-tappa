@@ -10,7 +10,7 @@ An Android app for keeping in touch with people. Give someone a loop, such as "e
 
 ## Offline
 
-Big Tappa never connects to the internet. Release builds are made without Android's `INTERNET` permission, so the system itself holds the app to that. There are no accounts, analytics or ads. Everything stays on the phone unless you export a backup.
+Big Tappa never connects to the internet. Release builds are made without Android's `INTERNET` permission, so the system itself holds the app to that. There are no accounts, analytics or ads. Everything stays on the phone unless you export a backup. See the [privacy policy](PRIVACY.md).
 
 ## Build
 
