@@ -15,6 +15,7 @@ import { IconPicker } from '../../../ui/IconPicker';
 import { Pressable } from '../../../ui/Press';
 import { dialog } from '../../../ui/dialog';
 import { readIcon } from '../../../ui/icons';
+import { back } from '../../../ui/nav';
 import { Avatar, BottomBar, Button, Card, Divider, Header, IconButton, Input, Line, Screen, Section, Sheet, Toggle, useTheme } from '../../../ui/kit';
 
 /** One round swatch in the palette row. The chosen one wears a ring. */
@@ -122,17 +123,25 @@ export default function TaskForm() {
     return true;
   };
 
+  // One save at a time: a second press while the first is being stored would go back twice.
+  const saving = useRef(false);
   const saveAndClose = async () => {
-    if (await save()) router.back();
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      if (await save()) router.back();
+    } finally {
+      saving.current = false;
+    }
   };
 
   /** Leave the screen, asking first if there are changes that would be lost. */
   const leave = useCallback(() => {
     if (!dirty) {
-      router.back();
+      back();
       return;
     }
-    const discard = { text: 'Discard', style: 'destructive' as const, onPress: () => router.back() };
+    const discard = { text: 'Discard', style: 'destructive' as const, onPress: back };
     // Saving is only offered when it would work.
     if (canSave) dialog('Save your changes?', undefined, [{ text: 'Keep editing', style: 'cancel' }, discard, { text: 'Save', onPress: saveAndClose }]);
     else dialog('Discard your changes?', undefined, [{ text: 'Keep editing', style: 'cancel' }, discard]);

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { type Clock, dueDay, nextStart, sortByUrgency, stateOf, timeLabel } from './clock';
+import { type Clock, dueDay, nextStart, normalize, sortByUrgency, stateOf, timeLabel } from './clock';
 import { parts } from './days';
 
 /** The longest a task's name can be. */
@@ -43,7 +43,10 @@ const UNITS = { days: 'day', weeks: 'week', months: 'month' } as const;
  * A loop in words. `headline` is where it stands ("3 days left", "2 days past", "Done"); `detail` is its
  * period and the day that matters next ("Every week · until Dec 29").
  */
-export function loopWords(clock: Clock, now: Date): { headline: string; detail: string } {
+export function loopWords(stored: Clock, now: Date): { headline: string; detail: string } {
+  // As it stands now: a loop done in a period that has since ended has started again, whether or not that
+  // has been saved yet.
+  const clock = normalize(stored, now);
   const state = stateOf(clock, now);
   const { amount, unit } = clock.duration;
   const every = amount === 1 ? `Every ${UNITS[unit]}` : `Every ${amount} ${UNITS[unit]}s`;

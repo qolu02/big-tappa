@@ -66,16 +66,18 @@ export default function Profile() {
   const row = stored ? current(stored) : stored;
 
   const save = async (c: ClockChoices) => {
-    if (!row) return;
+    // From the loop as stored, not as shown: a restart still being held is not saved by a change of settings,
+    // so it can still be undone.
+    if (!stored) return;
     await saveClock(
       db,
       id,
       {
-        ...row.clock,
+        ...stored.clock,
         duration: { amount: c.amount, unit: c.unit },
         mode: c.mode,
         // A check that restarts at once has no resting state to be in.
-        satisfiedOn: c.mode === 'instantReset' ? null : row.clock.satisfiedOn,
+        satisfiedOn: c.mode === 'instantReset' ? null : stored.clock.satisfiedOn,
       },
       c,
     );

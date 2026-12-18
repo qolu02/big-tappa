@@ -1,28 +1,20 @@
 import { open } from '../../ui/nav';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FlatList, ScrollView, TextInput, View } from 'react-native';
 import { Pressable } from '../../ui/Press';
-import { fullName, getSettings, listClocks, listGroups, listPeople, setSetting } from '../../db/repo';
-import { changed, useQuery } from '../../db/store';
+import { fullName, listClocks, listGroups, listPeople } from '../../db/repo';
+import { useQuery } from '../../db/store';
+import { saveSetting, useSettings } from '../../ui/useSettings';
 import { fractionRemaining, normalize, stateOf } from '../../domain/clock';
 import { ClockRing } from '../../ui/ClockRing';
-import { Avatar, Button, Chip, Empty, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
+import { useNow } from '../../ui/useNow';
+import { Avatar, Button, Chip, Empty, FILTER, FilterBar, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
 import { font } from '../../ui/theme';
 
 const ROW = 72;
 /** The room kept for a picture, with its ring or without. */
 const FACE = 50;
-
-/** The current time, refreshed every minute so the rings keep moving. */
-function useNow(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 export default function PeopleScreen() {
   const t = useTheme();
@@ -31,15 +23,12 @@ export default function PeopleScreen() {
   const db = useSQLiteContext();
   const now = useNow();
   const clocks = useQuery(listClocks);
-  const settings = useQuery(getSettings);
+  const settings = useSettings();
   const rings = settings?.peopleList.rings ?? true;
   const anyLoop = (people ?? []).some((p) => p.hasClock);
   // Each person's loop as it stands now: one whose period has ended since it was done has started again.
   const loops = useMemo(() => new Map((clocks ?? []).map((c) => [c.personId, normalize(c.clock, now)])), [clocks, now]);
-  const setRings = async (on: boolean) => {
-    await setSetting(db, 'peopleList', { rings: on });
-    changed();
-  };
+  const setRings = (on: boolean) => void saveSetting(db, 'peopleList', { rings: on });
   const [search, setSearch] = useState('');
   const [groupId, setGroupId] = useState<string | null>(null);
 
@@ -62,7 +51,8 @@ export default function PeopleScreen() {
       <Header title="People" right={<IconButton icon="plus" kind="accent" label="Add a person" onPress={add} />} />
 
       {!none ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 12 }}>
+        <FilterBar>
+          {anyLoop ? <IconButton icon="loop" label="Loops" size={FILTER} on={rings} onPress={() => setRings(!rings)} /> : null}
           {/* One well holding the magnifier and the text side by side, so they always share a center line. */}
           <View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingLeft: 16, paddingRight: 6, borderRadius: radius.small, backgroundColor: t.sunk }, cut(t)]}>
             <Icon name="search" size={18} color={t.accentInk} />
@@ -76,8 +66,7 @@ export default function PeopleScreen() {
               style={{ flex: 1, height: 46, padding: 0, color: t.ink, fontFamily: search ? font.regular : font.hint, fontSize: search ? 16 : 14, textAlignVertical: 'center', includeFontPadding: false }}
             />
           </View>
-          {anyLoop ? <IconButton icon="loop" label="Loops" size={34} on={rings} onPress={() => setRings(!rings)} /> : null}
-        </View>
+        </FilterBar>
       ) : null}
 
       {(groups ?? []).length > 0 && !none ? (

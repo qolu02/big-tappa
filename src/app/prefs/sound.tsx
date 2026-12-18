@@ -1,5 +1,5 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { getSettings, setSetting } from '../../db/repo';
 import { changed, useQuery } from '../../db/store';
@@ -17,6 +17,13 @@ export default function SoundScreen() {
   const settings = useQuery(getSettings);
   // Where the marker is while it is being dragged; null when it is at rest on the stored volume.
   const [dragging, setDragging] = useState<number | null>(null);
+  // The dial stays in charge until the stored volume has caught up with it, so the knob does not flick back
+  // to the old place for a moment when it is let go.
+  const stored = settings?.volume;
+  useEffect(() => {
+    if (dragging !== null && dragging === stored) setDragging(null);
+  }, [dragging, stored]);
+
   if (!settings) return <PrefScreen title="Sound">{null}</PrefScreen>;
 
   /** Choosing a sound plays it, so the list can be heard through. */
@@ -33,7 +40,6 @@ export default function SoundScreen() {
     pop();
     await setSetting(db, 'volume', volume);
     changed();
-    setDragging(null);
   };
 
   return (

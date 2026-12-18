@@ -52,6 +52,7 @@ import {
   styles,
   useTheme,
 } from '../../ui/kit';
+import { back } from '../../ui/nav';
 import { dialog } from '../../ui/dialog';
 
 /** The space between month columns on the birthday card. */
@@ -283,14 +284,22 @@ export default function PersonScreen() {
     return true;
   };
 
+  // One save at a time: a second press while the first is being stored would go back twice.
+  const saving = useRef(false);
   const saveAndClose = async () => {
-    if (await save()) router.back();
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      if (await save()) router.back();
+    } finally {
+      saving.current = false;
+    }
   };
 
   /** Leave the screen, asking first if there are changes that would be lost. */
   const leave = useCallback(() => {
     if (!dirty) {
-      router.back();
+      back();
       return;
     }
     const discard = {
@@ -298,7 +307,7 @@ export default function PersonScreen() {
       style: 'destructive' as const,
       onPress: () => {
         if (photoUri && photoUri !== savedPhotoUri) removePhoto(photoUri);
-        router.back();
+        back();
       },
     };
     // Saving is only offered when it would work.

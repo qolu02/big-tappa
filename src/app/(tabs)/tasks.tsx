@@ -2,7 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { getSettings, setSetting } from '../../db/repo';
+import { saveSetting, useSettings } from '../../ui/useSettings';
 import { changed, useQuery } from '../../db/store';
 import { type Task, clearDoneTasks, listTasks, setTaskDone } from '../../db/tasks';
 import { fractionRemaining, stateOf } from '../../domain/clock';
@@ -11,7 +11,8 @@ import { ClockRing } from '../../ui/ClockRing';
 import { Pressable } from '../../ui/Press';
 import { dialog } from '../../ui/dialog';
 import { GLIDE } from '../../ui/glide';
-import { Avatar, Button, Empty, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
+import { useNow } from '../../ui/useNow';
+import { Avatar, Button, Empty, FILTER, FilterBar, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
 import { open } from '../../ui/nav';
 import { taskKey, useCheckTap } from '../../ui/useCheckTap';
 
@@ -20,16 +21,6 @@ const ROW = 62;
 const LEAD = 46;
 /** How long a row just ticked stays above the others, while it travels. */
 const FLIGHT_MS = 600;
-
-/** The current time, refreshed every minute so rings and labels keep moving. */
-function useNow(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /** One task: what is tapped to do it on the left, and the rest of the row opens its page. */
 function Row(props: { id: string; lead: ReactNode; name: string; faded?: boolean; side?: ReactNode; lifted?: boolean }) {
@@ -89,7 +80,7 @@ export default function TasksScreen() {
   const db = useSQLiteContext();
   const now = useNow();
   const tasks = useQuery(listTasks);
-  const settings = useQuery(getSettings);
+  const settings = useSettings();
   const rings = settings?.taskList.rings ?? true;
   const { tap, isHeld, current, justChanged } = useCheckTap();
   /** The to-do just ticked or unticked. */
@@ -111,10 +102,7 @@ export default function TasksScreen() {
 
   const add = () => open('/task/edit/new');
 
-  const setRings = async (on: boolean) => {
-    await setSetting(db, 'taskList', { rings: on });
-    changed();
-  };
+  const setRings = (on: boolean) => void saveSetting(db, 'taskList', { rings: on });
 
   const setDone = async (task: Task, isDone: boolean) => {
     setFlying(task.id);
@@ -138,15 +126,14 @@ export default function TasksScreen() {
   return (
     <Screen>
       <Header title="Tasks" right={<IconButton icon="plus" kind="accent" label="Add a task" onPress={add} />} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 16, paddingBottom: 24 }}>
+      {loops.length > 0 ? (
+        <FilterBar>
+          <IconButton icon="loop" label="Loops" size={FILTER} on={rings} onPress={() => setRings(!rings)} />
+        </FilterBar>
+      ) : null}
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 14, paddingTop: loops.length > 0 ? 10 : 16, paddingBottom: 24 }}>
         {tasks !== undefined && tasks.length === 0 ? (
           <Empty icon="tasks" title="No tasks yet" action={<Button label="Add a task" icon="plus" kind="primary" onPress={add} />} />
-        ) : null}
-
-        {loops.length > 0 ? (
-          <View style={{ flexDirection: 'row', marginBottom: 14 }}>
-            <IconButton icon="loop" label="Loops" size={34} on={rings} onPress={() => setRings(!rings)} />
-          </View>
         ) : null}
 
         {/* One list of rows, each under its own key, so a row that is ticked is the same row afterwards and

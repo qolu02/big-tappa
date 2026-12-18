@@ -9,12 +9,11 @@ import {
   type ClockRow,
   type NameMode,
   fullName,
-  getSettings,
   listClocks,
   listPeople,
   saveClock,
-  setSetting,
 } from '../../db/repo';
+import { saveSetting, useSettings } from '../../ui/useSettings';
 import { changed, useQuery } from '../../db/store';
 import { type TaskLoopRow, listTaskLoops, listTasks, saveTask, saveTaskLoop } from '../../db/tasks';
 import { type ClockState, fractionRemaining, normalize, sortByUrgency, stateOf, timeLabel } from '../../domain/clock';
@@ -22,14 +21,15 @@ import { toDay } from '../../domain/days';
 import { DEFAULT_CLOCK_CHOICES } from '../../ui/ClockConfig';
 import { ClockRing } from '../../ui/ClockRing';
 import { GLIDE } from '../../ui/glide';
+import { useNow } from '../../ui/useNow';
 import { taskKey, useCheckTap } from '../../ui/useCheckTap';
-import { Avatar, Button, Empty, Header, Icon, IconButton, Screen, Sheet, Slider, Txt, radius, useTheme } from '../../ui/kit';
+import { Avatar, Button, Empty, FILTER, FilterBar, Header, Icon, IconButton, Screen, Sheet, Slider, Txt, radius, useTheme } from '../../ui/kit';
 
 const NAME_MODES: NameMode[] = ['off', 'first', 'full'];
 const NAME_LABEL: Record<NameMode, string> = { off: 'Names off', first: 'First name', full: 'Full name' };
 /** One letter for the first name alone, two for the whole name. */
 const NAME_ICON = { off: 'name-first', first: 'name-first', full: 'name-full' } as const;
-const TOGGLE = 34;
+const TOGGLE = FILTER;
 /** How many clocks can sit in a row: the zoom slider runs between these. */
 const FEWEST = 3;
 const MOST = 7;
@@ -136,23 +136,13 @@ const CheckCell = memo(
   },
 );
 
-/** The current time, refreshed every minute so rings and labels keep moving. */
-function useNow(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
 export default function ClocksScreen() {
   const t = useTheme();
   const db = useSQLiteContext();
   const now = useNow();
   const { width } = useWindowDimensions();
   const clocks = useQuery(listClocks);
-  const settings = useQuery(getSettings);
+  const settings = useSettings();
   const people = useQuery(listPeople);
   const taskLoops = useQuery(listTaskLoops);
   const tasks = useQuery(listTasks);
@@ -166,8 +156,16 @@ export default function ClocksScreen() {
   const cell = Math.floor((width - SIDE * 2) / columns);
   const nameMode = settings?.clockList.nameMode ?? 'first';
   const showTime = settings?.clockList.showTime ?? true;
-  const showPeople = settings?.clockList.people ?? true;
-  const showTasks = settings?.clockList.tasks ?? true;
+  // Whose loops are shown. A kind cannot be hidden when that would leave the grid empty: its switch is locked,
+  // and a stored choice that would show nothing (the last loop of the other kind is gone) is not followed.
+  // Both stored as hidden means nothing was chosen: show both.
+  const neither = settings?.clockList.people === false && settings?.clockList.tasks === false;
+  const wantPeople = neither || (settings?.clockList.people ?? true);
+  const wantTasks = neither || (settings?.clockList.tasks ?? true);
+  const peopleOnly = !(wantTasks && (taskLoops ?? []).length > 0);
+  const tasksOnly = !(wantPeople && (clocks ?? []).length > 0);
+  const showPeople = wantPeople || peopleOnly;
+  const showTasks = wantTasks || tasksOnly;
 
   // The slider's choice stays in charge until the stored one has caught up with it, so the grid does not
   // flick back to its old size for a moment when the slider is let go.
@@ -216,13 +214,14 @@ export default function ClocksScreen() {
   const any = (clocks ?? []).length + (taskLoops ?? []).length > 0;
 
   const setList = async (patch: { nameMode?: NameMode; showTime?: boolean; columns?: number; people?: boolean; tasks?: boolean }) => {
-    await setSetting(db, 'clockList', { nameMode, showTime, columns, people: showPeople, tasks: showTasks, ...patch });
-    changed();
+    await saveSetting(db, 'clockList', { nameMode, showTime, columns, people: wantPeople, tasks: wantTasks, ...patch });
   };
 
   /** Start a clock with the usual choices and stay here; it can be adjusted by holding it. */
   const startClock = async (personId: string) => {
     setAdding(false);
+    // A loop just added is shown, even if its kind was hidden.
+    if (!showPeople) await setList({ people: true });
     const c = DEFAULT_CLOCK_CHOICES;
     await saveClock(
       db,
@@ -235,6 +234,7 @@ export default function ClocksScreen() {
 
   const newPerson = () => {
     setAdding(false);
+    if (!showPeople) void setList({ people: true });
     open('/person/new?clock=1');
   };
 
@@ -243,6 +243,7 @@ export default function ClocksScreen() {
     setAdding(false);
     const task = (tasks ?? []).find((x) => x.id === taskId);
     if (!task) return;
+    if (!showTasks) await setList({ tasks: true });
     const c = DEFAULT_CLOCK_CHOICES;
     await saveTask(db, {
       ...task,
@@ -257,6 +258,7 @@ export default function ClocksScreen() {
 
   const newTask = () => {
     setAdding(false);
+    if (!showTasks) void setList({ tasks: true });
     open('/task/edit/new?loop=1');
   };
 
@@ -269,7 +271,7 @@ export default function ClocksScreen() {
       <Header title="Loops" right={<IconButton icon="plus" kind="accent" label="Add a loop" onPress={() => setAdding(true)} />} />
 
       {any ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 }}>
+        <FilterBar>
           <IconButton
             icon={NAME_ICON[nameMode]}
             label={NAME_LABEL[nameMode]}
@@ -278,8 +280,8 @@ export default function ClocksScreen() {
             onPress={() => setList({ nameMode: NAME_MODES[(NAME_MODES.indexOf(nameMode) + 1) % NAME_MODES.length] })}
           />
           <IconButton icon="hourglass" label="Time left" size={TOGGLE} on={showTime} onPress={() => setList({ showTime: !showTime })} />
-          <IconButton icon="people" label="People" size={TOGGLE} on={showPeople} onPress={() => setList({ people: !showPeople })} />
-          <IconButton icon="tasks" label="Tasks" size={TOGGLE} on={showTasks} onPress={() => setList({ tasks: !showTasks })} />
+          <IconButton icon="people" label="People" size={TOGGLE} on={showPeople} locked={showPeople && peopleOnly} onPress={() => setList({ people: !showPeople })} />
+          <IconButton icon="tasks" label="Tasks" size={TOGGLE} on={showTasks} locked={showTasks && tasksOnly} onPress={() => setList({ tasks: !showTasks })} />
           {/* Zoom: further right is closer in, so bigger clocks and fewer to a row. */}
           <View style={{ flex: 1 }} />
           <View style={{ width: 96 }}>
@@ -295,7 +297,7 @@ export default function ClocksScreen() {
               }}
             />
           </View>
-        </View>
+        </FilterBar>
       ) : null}
 
       <ScrollView contentContainerStyle={{ paddingHorizontal: SIDE, paddingTop: 6, paddingBottom: 28 }}>

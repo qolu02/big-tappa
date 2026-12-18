@@ -13,6 +13,7 @@ import { dialog } from '../../ui/dialog';
 import { Avatar, Button, Card, Divider, Header, IconButton, Screen, Txt, useTheme } from '../../ui/kit';
 import { back, open } from '../../ui/nav';
 import { canStillUndo, taskKey, useCheckTap } from '../../ui/useCheckTap';
+import { useNow } from '../../ui/useNow';
 
 /**
  * A task, to read. With a loop, its ring is on top: tap it to check, and the gear opens the loop's settings.
@@ -25,7 +26,7 @@ export default function TaskPage() {
   const task = useQuery((d) => getTask(d, id), [id]);
   const [settingUp, setSettingUp] = useState(false);
   const { tap, isHeld, current, undoLast } = useCheckTap();
-  const now = new Date();
+  const now = useNow();
 
   // Deleted from the form, or cleared from the list: there is nothing left to show here.
   useEffect(() => {
@@ -40,16 +41,19 @@ export default function TaskPage() {
   const done = task.doneAt !== null;
 
   const save = async (c: ClockChoices) => {
-    if (!row) return;
+    // From the loop as stored, not as shown: a restart still being held is not saved by a change of settings,
+    // so it can still be undone.
+    const stored = task.loop?.clock;
+    if (!stored) return;
     await saveTaskLoop(
       db,
       id,
       {
-        ...row.clock,
+        ...stored,
         duration: { amount: c.amount, unit: c.unit },
         mode: c.mode,
         // A loop that restarts at once has no resting state to be in.
-        satisfiedOn: c.mode === 'instantReset' ? null : row.clock.satisfiedOn,
+        satisfiedOn: c.mode === 'instantReset' ? null : stored.satisfiedOn,
       },
       c,
     );

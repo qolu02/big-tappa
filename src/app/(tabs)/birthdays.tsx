@@ -3,12 +3,13 @@ import { memo, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Pressable } from '../../ui/Press';
 import { useSQLiteContext } from 'expo-sqlite';
-import { fullName, getSettings, listPeople, setSetting } from '../../db/repo';
-import { changed, useQuery } from '../../db/store';
+import { fullName, listPeople } from '../../db/repo';
+import { useQuery } from '../../db/store';
+import { saveSetting, useSettings } from '../../ui/useSettings';
 import { ageOn, birthdayInYear, nextBirthday } from '../../domain/birthdays';
 import { type Day, addDays, daysInMonth, diffDays, makeDay, parts, startOf, toDay } from '../../domain/days';
 import { listHolidays } from '../../domain/holidays';
-import { Card, Chip, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
+import { Card, FILTER, FilterBar, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -91,7 +92,7 @@ const CELL = 48;
 export default function BirthdaysScreen() {
   const t = useTheme();
   const people = useQuery(listPeople);
-  const settings = useQuery(getSettings);
+  const settings = useSettings();
   const today = toDay(new Date());
   const [view, setView] = useState(() => ({ year: parts(today).year, month: parts(today).month }));
   const [selected, setSelected] = useState<Day>(today);
@@ -102,10 +103,8 @@ export default function BirthdaysScreen() {
   const db = useSQLiteContext();
   const showBirthdays = settings?.calendar.birthdays ?? true;
   const showHolidays = settings?.calendar.holidays ?? true;
-  const setShown = async (patch: Partial<{ birthdays: boolean; holidays: boolean }>) => {
-    await setSetting(db, 'calendar', { birthdays: showBirthdays, holidays: showHolidays, ...patch });
-    changed();
-  };
+  const setShown = (patch: Partial<{ birthdays: boolean; holidays: boolean }>) =>
+    void saveSetting(db, 'calendar', { birthdays: showBirthdays, holidays: showHolidays, ...patch });
 
   /** Everything falling in the month on screen, by day. */
   const monthEntries = useMemo(() => {
@@ -204,11 +203,11 @@ export default function BirthdaysScreen() {
           ) : null
         }
       />
-      <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-          <Chip label="Birthdays" icon="cake" selected={showBirthdays} onPress={() => setShown({ birthdays: !showBirthdays })} />
-          <Chip label="Holidays" icon="holiday" selected={showHolidays} onPress={() => setShown({ holidays: !showHolidays })} />
-        </View>
+      <FilterBar>
+        <IconButton icon="cake" label="Birthdays" size={FILTER} on={showBirthdays} onPress={() => setShown({ birthdays: !showBirthdays })} />
+        <IconButton icon="holiday" label="Holidays" size={FILTER} on={showHolidays} onPress={() => setShown({ holidays: !showHolidays })} />
+      </FilterBar>
+      <ScrollView contentContainerStyle={{ padding: 14, paddingTop: 10, paddingBottom: 30 }}>
         <Card pad={12}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
             <IconButton icon="back" label="Previous month" size={36} onPress={() => shift(-1)} />

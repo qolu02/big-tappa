@@ -4,7 +4,7 @@ import { router } from 'expo-router';
  * Moving between screens from a press. While one screen is sliding in, further presses are ignored
  * (see Press.tsx), so a quick double tap cannot open the same page twice or go back two steps.
  */
-const HOLD = 450; // milliseconds: a little longer than the slide
+const HOLD = 300; // milliseconds: long enough to swallow the second tap of a double tap
 
 let until = 0;
 

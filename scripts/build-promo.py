@@ -28,9 +28,14 @@ SHOTS = [
     ('people', 'top', 400, hsl(0, 0, 20), hsl(35, 28, 90), 'Family, friends. Even acquaintances.', ''),
     ('birthdays', 'top', 400, hsl(42, 50, 52), hsl(222, 28, 14), 'One place to remember all their birthdays.', ''),
     ('profile', 'bottom', 404, hsl(318, 26, 38), hsl(36, 28, 92), 'Stop forgetting what Steve majored in.', ''),
+    ('tasks', 'top', 400, hsl(176, 36, 40), hsl(24, 26, 12), 'Obligatory to-do list...', ''),
+    ('taskloops', 'top', 400, hsl(155, 37, 51), hsl(36, 28, 11), '...and tasks can loop too.', ''),
     ('theme', 'top', 400, hsl(72, 32, 46), hsl(60, 4, 11), 'Custom colors!', ''),
-    ('checks2', 'bottom', 474, hsl(150, 30, 30), hsl(46, 30, 92), 'No account and no internet.', 'I can never get your data.'),
+    ('checks2', 'bottom', 458, hsl(150, 30, 30), hsl(46, 30, 92), 'No account and no internet.', 'Big Tappa can never get your data.'),
 ]
+
+
+LOW = {'birthdays'}
 
 
 def wrap(draw, text, font, width):
@@ -54,7 +59,9 @@ def make(shot, side, depth, band, ink, head, sub, flip):
     left, right = (shallow, deep) if flip else (deep, shallow)
     if side == 'top':
         # The screen starts at the band's shallow side; the deep side lies over the empty top of the app's header.
-        canvas.paste(screen, (0, shallow))
+        # Usually the screen starts under the band. A shot in LOW sits with its foot on the picture's foot
+        # instead, so the band lies over the top of the screen and what shows is further down the same screen.
+        canvas.paste(screen, (0, H * S - screen.height if shot in LOW else shallow))
         shape = [(0, 0), (W * S, 0), (W * S, right), (0, left)]
         text_top, fall = 0, 1
     else:

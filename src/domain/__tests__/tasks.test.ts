@@ -69,6 +69,9 @@ describe('a loop in words', () => {
   test('done for this period: when it starts again', () => {
     expect(loopWords(weekly('2026-12-15', '2026-12-16'), at(2026, 12, 17))).toEqual({ headline: 'Done', detail: 'Every week · restarts Dec 22' });
   });
+  test('done in a period that has since ended: the new period, not the old dates', () => {
+    expect(loopWords(weekly('2026-12-08', '2026-12-09'), at(2026, 12, 16))).toEqual({ headline: '5 days left', detail: 'Every week · until Dec 21' });
+  });
   test('past its last day', () => {
     expect(loopWords(weekly('2026-12-01'), at(2026, 12, 10))).toEqual({ headline: '2 days past', detail: 'Every week' });
   });

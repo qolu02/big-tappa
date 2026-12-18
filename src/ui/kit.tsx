@@ -205,14 +205,25 @@ export function IconButton(props: {
   brand?: boolean;
   /** Makes it a switch: raised accent paper while on, a well while off. */
   on?: boolean;
+  /** A switch that cannot be changed just now: a press shakes it, quietly, and does nothing else. */
+  locked?: boolean;
 }) {
   const t = useTheme();
   const size = props.size ?? 40;
   const accent = props.kind === 'accent' || props.on === true;
   const off = props.on === false;
+  const shake = useRef(new Animated.Value(0)).current;
+  const refuse = () => {
+    shake.setValue(0);
+    Animated.sequence(
+      [1.5, -1.5, 1, -1, 0].map((toValue) => Animated.timing(shake, { toValue, duration: 45, useNativeDriver: true })),
+    ).start();
+  };
   return (
+    <Animated.View style={{ transform: [{ translateX: shake }] }}>
     <Pressable
-      onPress={props.onPress}
+      quiet={props.locked}
+      onPress={props.locked ? refuse : props.onPress}
       disabled={props.disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!props.disabled, selected: props.on }}
@@ -237,6 +248,7 @@ export function IconButton(props: {
         stroke={2.4}
       />
     </Pressable>
+    </Animated.View>
   );
 }
 
@@ -287,6 +299,16 @@ export function Chip(props: { label: string; selected?: boolean; onPress?: () =>
     </Pressable>
   );
 }
+
+/**
+ * The strip of switches and search under a tab's header. Every tab uses this one, so the controls sit at the
+ * same height on each and do not jump when the tab changes. It stays put while the list under it scrolls.
+ */
+export function FilterBar(props: { children: ReactNode }) {
+  return <View style={{ height: 58, paddingTop: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8 }}>{props.children}</View>;
+}
+/** The size of a switch in the filter bar. */
+export const FILTER = 34;
 
 /** One choice out of a few, shown as a track with the chosen option raised out of it. */
 export function Segmented<T extends string>(props: {
