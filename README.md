@@ -42,7 +42,6 @@ npm run lint
 - `src/domain/` plain logic with tests; no device or database access
 - `src/db/` SQLite and photo files
 - `src/ui/` the components every screen is built from
-- `scripts/` generators for the city list, textures, icons and the licenses page
 
 ## Credits
 

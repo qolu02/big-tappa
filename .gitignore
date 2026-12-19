@@ -53,3 +53,6 @@ yarn-error.*
 
 # Build output of local native modules
 /modules/*/android/build/
+
+# Generators for the bundled assets stay on the owner's machine
+/scripts
