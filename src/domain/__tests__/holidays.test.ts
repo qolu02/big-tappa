@@ -13,7 +13,7 @@ describe('holidays', () => {
     expect(hanukkah.filter((d) => d.beginsAtSundown).map((d) => d.day)).toEqual(['2026-12-04']);
     // One alert anchor for the whole holiday, on the eve.
     expect(starts.filter((s) => s.name === 'Hanukkah')).toEqual([
-      { set: 'jewish', name: 'Hanukkah', day: '2026-12-04', beginsAtSundown: true },
+      { set: 'jewish', name: 'Hanukkah', day: '2026-12-04', lastDay: '2026-12-12', beginsAtSundown: true },
     ]);
   });
 

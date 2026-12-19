@@ -1,10 +1,14 @@
+import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { type ColorMode, DIAL_LIMITS, type HSL, fromRgb, parseColor, toHex, toRgb } from '../domain/theme';
-import { Input, Segmented, Slider, Txt, useTheme } from './kit';
+import { type ColorMode, DIAL_LIMITS, type HSL, PALETTE_COLUMNS, freeCell, fromRgb, parseColor, placeColor, readSavedColors, toHex, toRgb } from '../domain/theme';
+import { Pressable } from './Press';
+import { Button, Input, Segmented, Slider, Txt, cut, pop, useTheme } from './kit';
+import { saveSetting, useSettings } from './useSettings';
 import { font } from './theme';
 
 const HUES = [0, 60, 120, 180, 240, 300, 360];
+const EMPTY = readSavedColors(undefined);
 
 /** The boxes a color is typed into, by mode: one for hex, and one per value for the others. */
 const BOXES: Record<ColorMode, { name: string; max: number }[]> = {
@@ -55,6 +59,8 @@ export function ColorModePicker(props: { value: ColorMode; onChange: (mode: Colo
 /**
  * One color, edited two ways: boxes to type it into (one for hex, one per value for
  * RGB and HSL), and under them three tracks (hue, richness, lightness) to tap or drag.
+ * Under those is the palette of saved colors, the same in every editor. One place in it is always chosen,
+ * shown by its outline: the button under the palette saves this color there, over whatever it held.
  */
 export function ColorEditor(props: {
   color: HSL;
@@ -67,6 +73,11 @@ export function ColorEditor(props: {
 }) {
   const c = props.color;
   const t = useTheme();
+  const db = useSQLiteContext();
+  const saved = useSettings()?.savedColors ?? EMPTY;
+  // The place tapped, if any; otherwise the first empty one is chosen.
+  const [picked, setPicked] = useState<number | null>(null);
+  const chosen = picked ?? freeCell(saved);
   const written = write(c, props.mode);
   const [texts, setTexts] = useState(written);
   const [typing, setTyping] = useState(false);
@@ -156,6 +167,53 @@ export function ColorEditor(props: {
         toHex({ ...c, l: 50 }),
         toHex({ ...c, l: DIAL_LIMITS.l.max }),
       ])}
+      <View style={{ gap: 3, marginTop: 14 }}>
+        {[0, 1].map((row) => (
+          <View key={row} style={{ flexDirection: 'row', gap: 3 }}>
+            {Array.from({ length: PALETTE_COLUMNS }, (_, column) => {
+              const at = row * PALETTE_COLUMNS + column;
+              const color = saved[at] ?? null;
+              const hex = color ? toHex(color) : null;
+              const on = at === chosen;
+              return (
+                // Keyed by what it holds, so a place that is filled or emptied is drawn afresh.
+                <Pressable
+                  key={`${column}-${hex ?? 'empty'}`}
+                  quiet={on}
+                  onPress={() => {
+                    setPicked(at);
+                    if (!color) return;
+                    setTyping(false);
+                    props.onChange(color);
+                    props.onDone(color);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${props.name} saved color ${at + 1}${hex ? ` ${hex}` : ''}`}
+                  accessibilityState={{ selected: on }}
+                  hitSlop={2}
+                  // Every place keeps room for the outline round it, so choosing one changes no size and moves nothing.
+                  style={{ flex: 1, aspectRatio: 1, borderRadius: 999, borderWidth: 2, padding: 2, borderColor: on ? t.ink : 'transparent' }}>
+                  {/* The chosen color lies flat: a drop shadow inside the outline makes the gap between them look
+                      uneven. Keyed by that, so the shadow is never added to a view already on screen. */}
+                  <View key={on ? 'flat' : 'raised'} style={[{ flex: 1, borderRadius: 999, backgroundColor: hex ?? t.sunk }, hex ? (on ? null : pop(t)) : cut(t)]} />
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+      <Button
+        label="Save color"
+        icon="plus"
+        onPress={() => {
+          const next = placeColor(saved, chosen, c);
+          // Move on to the next empty place, so saving twice does not write over the first. When every place
+          // is full the choice stays where it is.
+          setPicked(next.includes(null) ? null : chosen);
+          void saveSetting(db, 'savedColors', next);
+        }}
+        style={{ marginTop: 14 }}
+      />
     </View>
   );
 }

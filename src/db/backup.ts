@@ -4,21 +4,22 @@ import { photoFromBase64, photoToBase64, removePhoto } from './photos';
 export const BACKUP_FORMAT = 'big-tappa-backup';
 /** What backups were marked with while the app was called Habbit. They are still read. */
 const OLD_FORMATS: string[] = ['habbit-backup'];
-/** 2: checks carry alert_custom and alert_leads. 3: tasks. Older backups are still read. */
-export const BACKUP_VERSION = 3;
+/** 2: checks carry alert_custom and alert_leads. 3: tasks. 4: occasions. Older backups are still read. */
+export const BACKUP_VERSION = 4;
 
 /** The tables written to a backup, in an order that satisfies their references on import. */
-const TABLES = ['people', 'groups', 'person_groups', 'fields', 'field_values', 'clocks', 'tasks', 'settings'] as const;
+const TABLES = ['people', 'groups', 'person_groups', 'fields', 'field_values', 'clocks', 'tasks', 'occasions', 'occasion_people', 'settings'] as const;
 type Table = (typeof TABLES)[number];
 /** Tables a backup may be without, because it was made before they existed. */
-const LATER: readonly Table[] = ['tasks'];
+const LATER = ['tasks', 'occasions', 'occasion_people'] as const satisfies readonly Table[];
+type Later = (typeof LATER)[number];
 type Row = Record<string, string | number | null>;
 
 export interface Backup {
   format: string;
   version: number;
   exportedAt: string;
-  tables: Record<Exclude<Table, 'tasks'>, Row[]> & { tasks?: Row[] };
+  tables: Record<Exclude<Table, Later>, Row[]> & Partial<Record<Later, Row[]>>;
   /** Photos by person id, embedded so the file stands alone. */
   photos: Record<string, { data: string; ext: string }>;
 }
@@ -57,7 +58,7 @@ export function parseBackup(text: string): ParseResult {
     return { ok: false, reason: 'This backup was made by a newer version of Big Tappa. Update the app, then import it.' };
   }
   for (const t of TABLES) {
-    if (LATER.includes(t) && b.tables[t] === undefined) continue;
+    if ((LATER as readonly Table[]).includes(t) && b.tables[t] === undefined) continue;
     if (!Array.isArray(b.tables[t])) return { ok: false, reason: `This backup is incomplete (missing ${t}).` };
   }
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

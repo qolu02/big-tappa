@@ -123,6 +123,8 @@ export default function TasksScreen() {
       },
     ]);
 
+  const none = tasks !== undefined && tasks.length === 0;
+
   return (
     <Screen>
       <Header title="Tasks" right={<IconButton icon="plus" kind="accent" label="Add a task" onPress={add} />} />
@@ -131,8 +133,9 @@ export default function TasksScreen() {
           <IconButton icon="loop" label="Loops" size={FILTER} on={rings} onPress={() => setRings(!rings)} />
         </FilterBar>
       ) : null}
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 14, paddingTop: loops.length > 0 ? 10 : 16, paddingBottom: 24 }}>
-        {tasks !== undefined && tasks.length === 0 ? (
+      {/* With no tasks the gap matches the Loops and People screens', so the three empty screens are drawn alike. */}
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 14, paddingTop: loops.length > 0 ? 10 : none ? 6 : 16, paddingBottom: 24 }}>
+        {none ? (
           <Empty icon="tasks" title="No tasks yet" action={<Button label="Add a task" icon="plus" kind="primary" onPress={add} />} />
         ) : null}
 

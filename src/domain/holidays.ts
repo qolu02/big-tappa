@@ -18,6 +18,8 @@ export interface HolidayStart {
   name: string;
   /** The day alerts count back from: the eve for Jewish holidays, the day itself for US ones. */
   day: Day;
+  /** The last day of the holiday; the same as `day` for one that lasts a day. */
+  lastDay: Day;
   beginsAtSundown: boolean;
 }
 
@@ -60,7 +62,7 @@ function jewishHolidays(from: Day, to: Day): HolidayList {
       for (let i = 0; i < h.length; i++) {
         days.push({ set: 'jewish', name: h.name, day: fromDayNumber(first + i), beginsAtSundown: false });
       }
-      starts.push({ set: 'jewish', name: h.name, day: eve, beginsAtSundown: true });
+      starts.push({ set: 'jewish', name: h.name, day: eve, lastDay: fromDayNumber(first + h.length - 1), beginsAtSundown: true });
     }
   }
   return { days, starts };
@@ -101,7 +103,7 @@ function usHolidays(from: Day, to: Day): HolidayList {
   for (let year = parts(from).year; year <= parts(to).year; year++) {
     for (const { name, day } of usYear(year)) {
       days.push({ set: 'us', name, day, beginsAtSundown: false });
-      starts.push({ set: 'us', name, day, beginsAtSundown: false });
+      starts.push({ set: 'us', name, day, lastDay: day, beginsAtSundown: false });
     }
   }
   return { days, starts };

@@ -1,3 +1,4 @@
+import type { Href } from 'expo-router';
 import { open } from '../../ui/nav';
 import { memo, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -9,7 +10,9 @@ import { saveSetting, useSettings } from '../../ui/useSettings';
 import { ageOn, birthdayInYear, nextBirthday } from '../../domain/birthdays';
 import { type Day, addDays, daysInMonth, diffDays, makeDay, parts, startOf, toDay } from '../../domain/days';
 import { listHolidays } from '../../domain/holidays';
-import { Card, FILTER, FilterBar, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
+import { type Occasion, placeOccasions, progressOf } from '../../domain/occasions';
+import { listOccasions } from '../../db/occasions';
+import { Button, Card, FILTER, FilterBar, Header, Icon, IconButton, Screen, Txt, cut, pop, radius, useTheme } from '../../ui/kit';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -25,10 +28,14 @@ interface Entry {
   title: string;
   detail: string;
   personId?: string;
+  /** A holiday as a whole, by its name and start day: what an occasion belongs to. */
+  holiday?: { name: string; day: Day };
 }
 
 const away = (today: Day, day: Day) => {
   const n = diffDays(today, day);
+  // A holiday of several days that has begun.
+  if (n < 0) return 'Now';
   return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`;
 };
 
@@ -54,44 +61,66 @@ function Stub(props: { day: Day; kind: Entry['kind'] }) {
   );
 }
 
+/** One row of the upcoming list, ready to draw. */
+interface Row {
+  key: string;
+  day: Day;
+  kind: Entry['kind'];
+  title: string;
+  detail: string;
+  /** How far off it is; empty for a row with no day to count to. */
+  side: string;
+  soon: boolean;
+  /** Where a press goes; null for a row that does nothing. */
+  to: Href | null;
+}
+
 /**
- * The next few birthdays and holidays. They stay as drawn while the month is turned or a day is chosen: only a
- * change to the list itself, or a new day, redraws them.
+ * The next few birthdays and holidays, with the occasions under way. They stay as drawn while the month is
+ * turned or a day is chosen: only a change to the list itself redraws them.
  */
-const Upcoming = memo(function Upcoming(props: { entries: Entry[]; today: Day }) {
+const Upcoming = memo(function Upcoming(props: { rows: Row[] }) {
   const t = useTheme();
-  if (props.entries.length === 0) return null;
   return (
     <View style={{ gap: 10, marginTop: 20 }}>
-      {props.entries.map((e) => (
+      {props.rows.map((r) => (
         <Pressable
-          key={e.key}
-          disabled={!e.personId}
-          onPress={() => e.personId && open(`/profile/${e.personId}`)}
+          key={r.key}
+          disabled={!r.to}
+          onPress={() => r.to && open(r.to)}
           style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.large, padding: 8, paddingRight: 14, backgroundColor: t.raised }, pop(t)]}>
-          <Stub day={e.day} kind={e.kind} />
+          <Stub day={r.day} kind={r.kind} />
           <View style={{ flex: 1 }}>
             <Txt w="semibold" size={16} numberOfLines={1}>
-              {e.title}
+              {r.title}
             </Txt>
             <Txt size={13} color={t.muted} style={{ marginTop: 2 }}>
-              {e.detail}
+              {r.detail}
             </Txt>
           </View>
-          <Txt w="medium" size={13} color={diffDays(props.today, e.day) <= 7 ? t.ink : t.muted}>
-            {away(props.today, e.day)}
-          </Txt>
+          {r.side ? (
+            <Txt w="medium" size={13} color={r.soon ? t.ink : t.muted}>
+              {r.side}
+            </Txt>
+          ) : null}
         </Pressable>
       ))}
+      <Button label="Start an occasion" icon="plus" onPress={() => open('/occasion/new')} />
     </View>
   );
 });
+
+/** How many birthdays and holidays the upcoming list shows. */
+const UPCOMING = 12;
+/** The longest holiday, eve included: how far back to look for one still under way. */
+const LONGEST_HOLIDAY = 9;
 
 const CELL = 48;
 
 export default function BirthdaysScreen() {
   const t = useTheme();
   const people = useQuery(listPeople);
+  const occasions = useQuery(listOccasions);
   const settings = useSettings();
   const today = toDay(new Date());
   const [view, setView] = useState(() => ({ year: parts(today).year, month: parts(today).month }));
@@ -157,17 +186,58 @@ export default function BirthdaysScreen() {
         personId: p.id,
       });
     }
-    for (const h of (showHolidays ? listHolidays({ jewish, us }, today, until).starts : [])) {
+    // A holiday of several days keeps its place until its last day, so its occasion can be started on any of them.
+    for (const h of (showHolidays ? listHolidays({ jewish, us }, addDays(today, -LONGEST_HOLIDAY), until).starts : [])) {
+      if (h.lastDay < today) continue;
       list.push({
         key: `h-${h.name}-${h.day}`,
         day: h.day,
         kind: 'holiday',
         title: h.name,
-        detail: h.beginsAtSundown ? 'Begins at sundown' : 'Holiday',
+        detail: h.day < today ? 'Holiday' : h.beginsAtSundown ? 'Begins at sundown' : 'Holiday',
+        holiday: { name: h.name, day: h.day },
       });
     }
-    return list.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)).slice(0, 12);
+    return list.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   }, [people, jewish, us, today, showBirthdays, showHolidays]);
+
+  /** The upcoming list as drawn: occasions under way ride on their holiday, or get a row of their own. */
+  const rows = useMemo(() => {
+    const placed = placeOccasions(upcoming, occasions ?? [], UPCOMING);
+    const own = (o: Occasion, key: string): Row => {
+      const day = o.holidayDay ?? o.startedDay;
+      return {
+        key,
+        day,
+        kind: 'holiday',
+        title: o.holidayName ?? 'Occasion',
+        detail: progressOf(o).label,
+        side: o.holidayDay && day >= today ? away(today, day) : '',
+        soon: true,
+        to: `/occasion/${o.id}`,
+      };
+    };
+    return [
+      ...placed.pinned.map((o) => own(o, `o-${o.id}`)),
+      ...placed.rows.map(({ entry: e, occasion }): Row => ({
+        key: e.key,
+        day: e.day,
+        kind: e.kind,
+        title: e.title,
+        detail: occasion ? progressOf(occasion).label : e.detail,
+        side: away(today, e.day),
+        soon: diffDays(today, e.day) <= 7,
+        to: e.personId
+          ? `/profile/${e.personId}`
+          : occasion
+            ? `/occasion/${occasion.id}`
+            : e.holiday
+              ? { pathname: '/occasion/new', params: { holiday: e.holiday.name, day: e.holiday.day } }
+              : null,
+      })),
+      ...placed.loose.map((o) => own(o, `o-${o.id}`)),
+    ];
+  }, [upcoming, occasions, today]);
 
   const shift = (by: number) => {
     const zero = view.month - 1 + by;
@@ -300,7 +370,7 @@ export default function BirthdaysScreen() {
           ))}
         </Card>
 
-        <Upcoming entries={upcoming} today={today} />
+        <Upcoming rows={rows} />
       </ScrollView>
     </Screen>
   );

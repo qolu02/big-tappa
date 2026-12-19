@@ -2,15 +2,17 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, ScrollView, View } from 'react-native';
-import { newId } from '../../../db/repo';
+import { newId, noteColorUsed } from '../../../db/repo';
 import { changed } from '../../../db/store';
 import { deleteTask, getTask, saveTask } from '../../../db/tasks';
 import type { Clock } from '../../../domain/clock';
 import { toDay } from '../../../domain/days';
 import { NAME_MAX, isTaskName } from '../../../domain/tasks';
-import { AVATAR_TONES, type ColorMode, type HSL, avatarColors, parseColor, toHex, toneFor } from '../../../domain/theme';
+import { AVATAR_TONES, type ColorMode, type HSL, avatarColors, parseColor, toHex, toneFor, withRecentColor } from '../../../domain/theme';
+import { saveSetting, useSettings } from '../../../ui/useSettings';
 import { type ClockChoices, ClockConfig, DEFAULT_CLOCK_CHOICES } from '../../../ui/ClockConfig';
 import { ColorEditor, ColorModePicker } from '../../../ui/ColorEditor';
+import { RecentColors } from '../../../ui/RecentColors';
 import { IconPicker } from '../../../ui/IconPicker';
 import { Pressable } from '../../../ui/Press';
 import { dialog } from '../../../ui/dialog';
@@ -37,6 +39,8 @@ function Swatch(props: { on: boolean; onPress: () => void; label: string; childr
   );
 }
 
+const NONE: string[] = [];
+
 /** One task, as a single form with a single Save: its name, its look, its notes, and its loop if it has one. */
 export default function TaskForm() {
   const t = useTheme();
@@ -57,6 +61,7 @@ export default function TaskForm() {
   const [existing, setExisting] = useState<Clock | null>(null);
   const [pickingIcon, setPickingIcon] = useState(false);
   const [mixing, setMixing] = useState<HSL | null>(null);
+  const recent = useSettings()?.recentColors ?? NONE;
   const [colorMode, setColorMode] = useState<ColorMode>('hex');
 
   // What the form looked like when it was last in step with the database.
@@ -117,6 +122,7 @@ export default function TaskForm() {
       notes,
       loop: clock ? { clock, alertCustom: loop.alertCustom, alertLeads: loop.alertLeads } : null,
     });
+    await noteColorUsed(db, color);
     setExisting(clock);
     clean.current = form;
     changed();
@@ -177,7 +183,15 @@ export default function TaskForm() {
   if (!loaded) return <Screen>{null}</Screen>;
 
   const tone = color ?? toneFor(id);
-  const ownColor = tone.startsWith('#');
+  // A color of its own that is among the recent ones is shown there, not a second time in the first row.
+  const ownColor = tone.startsWith('#') && !recent.includes(tone.toLowerCase());
+  const mix = () => setMixing(parseColor(avatarColors(t, color, id).paper) ?? { h: 180, s: 40, l: 45 });
+  /** Close the color sheet. A color mixed there becomes the most recent one. */
+  const closeMixing = () => {
+    setMixing(null);
+    const next = color ? withRecentColor(recent, color) : recent;
+    if (next !== recent) void saveSetting(db, 'recentColors', next);
+  };
   const shown = icon ?? 'tasks';
 
   return (
@@ -208,9 +222,10 @@ export default function TaskForm() {
                 icon="pencil"
                 label="Pick any color"
                 size={36}
-                onPress={() => setMixing(parseColor(avatarColors(t, color, id).paper) ?? { h: 180, s: 40, l: 45 })}
+                onPress={mix}
               />
             </View>
+            <RecentColors value={color} onPick={setColor} onEmpty={mix} />
           </Card>
 
           <Section>
@@ -235,7 +250,7 @@ export default function TaskForm() {
           <Button label={isNew ? 'Add task' : dirty ? 'Save' : 'Saved'} icon="check" kind="primary" onPress={saveAndClose} style={{ flex: 1 }} />
         </BottomBar>
       </KeyboardAvoidingView>
-      <Sheet visible={mixing !== null} onClose={() => setMixing(null)} title="Color">
+      <Sheet visible={mixing !== null} onClose={closeMixing} title="Color">
         {mixing ? (
           <View style={{ gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 2 }}>

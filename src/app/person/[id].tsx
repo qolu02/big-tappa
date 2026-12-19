@@ -20,13 +20,16 @@ import {
   newId,
   saveClock,
   savePerson,
+  noteColorUsed,
 } from '../../db/repo';
 import { changed, useQuery } from '../../db/store';
 import { toDay } from '../../domain/days';
 import { ordinal } from '../../domain/text';
 import { type Birthday, isDayText, isYearText } from '../../domain/birthdays';
-import { AVATAR_TONES, type ColorMode, type HSL, avatarColors, parseColor, toHex, toneFor } from '../../domain/theme';
+import { AVATAR_TONES, type ColorMode, type HSL, avatarColors, parseColor, toHex, toneFor, withRecentColor } from '../../domain/theme';
+import { saveSetting, useSettings } from '../../ui/useSettings';
 import { ColorEditor, ColorModePicker } from '../../ui/ColorEditor';
+import { RecentColors } from '../../ui/RecentColors';
 import { CityPicker } from '../../ui/CityPicker';
 import { type ClockChoices, ClockConfig, DEFAULT_CLOCK_CHOICES } from '../../ui/ClockConfig';
 import {
@@ -77,6 +80,8 @@ function Swatch(props: { on: boolean; onPress: () => void; label: string; childr
     </Pressable>
   );
 }
+
+const NONE: string[] = [];
 
 /** How many letters fit beside a field's name before the value is given a line of its own. */
 const BESIDE = 22;
@@ -135,6 +140,7 @@ export default function PersonScreen() {
   const [avatarIcon, setAvatarIcon] = useState<string | null>(null);
   const [pickingIcon, setPickingIcon] = useState(false);
   const [mixing, setMixing] = useState<HSL | null>(null);
+  const recent = useSettings()?.recentColors ?? NONE;
   const [colorMode, setColorMode] = useState<ColorMode>('hex');
   const [dayFocused, setDayFocused] = useState(false);
   const [month, setMonth] = useState<number | null>(null);
@@ -253,6 +259,8 @@ export default function PersonScreen() {
       { id, firstName: firstName.trim(), lastName: lastName.trim(), photoUri, avatarColor, avatarIcon, birthday, notes, city, groupIds },
       values,
     );
+    // With a photo the color is not on show, so it was not used.
+    if (!photoUri) await noteColorUsed(db, avatarColor);
 
     const alert = { alertCustom: clock.alertCustom, alertLeads: clock.alertLeads };
     const duration = { amount: clock.amount, unit: clock.unit };
@@ -350,7 +358,15 @@ export default function PersonScreen() {
   const textFields = enabled.filter((f) => f.prefabKey !== 'location');
 
   const tone = avatarColor ?? toneFor(id);
-  const ownColor = tone.startsWith('#');
+  // A color of their own that is among the recent ones is shown there, not a second time in the first row.
+  const ownColor = tone.startsWith('#') && !recent.includes(tone.toLowerCase());
+  const mix = () => setMixing(parseColor(avatarColors(t, avatarColor, id).paper) ?? { h: 180, s: 40, l: 45 });
+  /** Close the color sheet. A color mixed there becomes the most recent one. */
+  const closeMixing = () => {
+    setMixing(null);
+    const next = avatarColor ? withRecentColor(recent, avatarColor) : recent;
+    if (next !== recent) void saveSetting(db, 'recentColors', next);
+  };
   const day = parseInt(dayText, 10);
   const thisYear = new Date().getFullYear();
   const yearOf = (text: string) => (isYearText(text, thisYear) ? parseInt(text, 10) : null);
@@ -386,6 +402,7 @@ export default function PersonScreen() {
             {photoUri ? (
               <Button label="Remove photo" icon="close" onPress={clearPhoto} style={{ marginTop: 14, alignSelf: 'flex-start', paddingVertical: 8 }} />
             ) : (
+              <>
               <View style={{ flexDirection: 'row', gap: 6, marginTop: 12, marginLeft: -4 }}>
                 {AVATAR_TONES.map((option) => (
                   <Swatch key={option} on={tone === option} onPress={() => setAvatarColor(option)} label={`Initials color ${option}`}>
@@ -401,10 +418,12 @@ export default function PersonScreen() {
                   icon="pencil"
                   label="Pick any color"
                   size={36}
-                  onPress={() => setMixing(parseColor(avatarColors(t, avatarColor, id).paper) ?? { h: 180, s: 40, l: 45 })}
+                  onPress={mix}
                 />
                 <IconButton faded={!readIcon(avatarIcon)} icon={readIcon(avatarIcon) ?? 'smile'} label="Pick an icon" size={36} onPress={() => setPickingIcon(true)} />
               </View>
+              <RecentColors value={avatarColor} onPick={setAvatarColor} onEmpty={mix} />
+              </>
             )}
           </Card>
 
@@ -527,7 +546,7 @@ export default function PersonScreen() {
           setPickingCity(false);
         }}
       />
-      <Sheet visible={mixing !== null} onClose={() => setMixing(null)} title="Color">
+      <Sheet visible={mixing !== null} onClose={closeMixing} title="Color">
         {mixing ? (
           <View style={{ gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 2 }}>

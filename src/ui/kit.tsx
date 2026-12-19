@@ -244,7 +244,7 @@ export function IconButton(props: {
         name={props.icon}
         // A switch's icon is drawn smaller, with more of the button round it.
         size={props.on === undefined ? Math.min(26, size * 0.62) : size * 0.5}
-        color={accent ? t.onAccent : off ? t.muted : props.kind === 'danger' ? t.danger : props.faded || props.disabled ? t.off : props.brand ? t.accentInk : t.ink}
+        color={accent ? t.onAccent : off ? (props.disabled ? t.off : t.muted) : props.kind === 'danger' ? t.danger : props.faded || props.disabled ? t.off : props.brand ? t.accentInk : t.ink}
         stroke={2.4}
       />
     </Pressable>
@@ -769,6 +769,25 @@ export function Sheet(props: { visible: boolean; onClose: () => void; title: str
         {props.children}
       </View>
       </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/** A small piece of paper in the middle of the screen, over everything. A press outside it, or going back, closes it. */
+export function Popup(props: { visible: boolean; onClose: () => void; children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <Modal visible={props.visible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={props.onClose}>
+      <Pressable onPress={props.onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }}>
+        {/* A press on the paper itself must not count as a press outside it. */}
+        <Pressable
+          quiet
+          onPress={() => {}}
+          style={[{ maxHeight: '70%', borderRadius: radius.large, backgroundColor: t.raised, padding: 16, overflow: 'hidden' }, pop(t, 'high')]}>
+          <Grain />
+          {props.children}
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }

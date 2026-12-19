@@ -1,18 +1,25 @@
 import {
   DEFAULT_THEME,
+  PALETTE_SIZE,
+  RECENT_COLORS,
   PRESETS,
   avatarColors,
   contrast,
   derive,
   formatColor,
+  freeCell,
   fromRgb,
   parseColor,
+  placeColor,
   presetOf,
+  readRecentColors,
+  readSavedColors,
   readSavedThemes,
   readTheme,
   toHex,
   toRgb,
   toneFor,
+  withRecentColor,
 } from '../theme';
 
 const rgbOf = (hex: string): [number, number, number] => [
@@ -100,6 +107,53 @@ describe('saved themes', () => {
       { ...mine, name: 'Mine' },
     ]);
     expect(readSavedThemes(undefined)).toEqual([]);
+  });
+});
+
+describe('saved colors', () => {
+  const red = { h: 0, s: 60, l: 50 };
+  const blue = { h: 220, s: 60, l: 50 };
+  const empty = Array.from({ length: PALETTE_SIZE }, () => null);
+  it('saves into the chosen place, over whatever was there', () => {
+    const one = placeColor(empty, 4, red);
+    expect(one[4]).toEqual(red);
+    expect(one.filter(Boolean)).toHaveLength(1);
+    expect(placeColor(one, 4, { h: 220.4, s: 59.6, l: 50 })[4]).toEqual(blue);
+    expect(placeColor(one, 99, blue)).toEqual(one);
+  });
+  it('offers the first empty place, or the first of all when full', () => {
+    expect(freeCell(empty)).toBe(0);
+    expect(freeCell(placeColor(empty, 0, red))).toBe(1);
+    expect(freeCell(empty.map(() => red))).toBe(0);
+  });
+  it('reads back every place, empty where nothing usable was stored', () => {
+    const read = readSavedColors([red, { h: 'x', s: 1, l: 1 }, null, { h: 400, s: 120, l: 50.4 }]);
+    expect(read).toHaveLength(PALETTE_SIZE);
+    expect(read.slice(0, 5)).toEqual([red, null, null, { h: 360, s: 100, l: 50 }, null]);
+    expect(readSavedColors(undefined)).toEqual(empty);
+    expect(readSavedColors(Array.from({ length: 30 }, () => red))).toHaveLength(PALETTE_SIZE);
+  });
+});
+
+describe('recently used colors', () => {
+  it('puts the color just used first, once, in lower case', () => {
+    expect(withRecentColor([], '#AA0000')).toEqual(['#aa0000']);
+    expect(withRecentColor(['#aa0000'], '#0000aa')).toEqual(['#0000aa', '#aa0000']);
+    expect(withRecentColor(['#0000aa', '#aa0000'], '#AA0000')).toEqual(['#aa0000', '#0000aa']);
+  });
+  it('leaves the list alone for a theme tone, which is not a color of its own', () => {
+    expect(withRecentColor(['#aa0000'], 'accent')).toEqual(['#aa0000']);
+  });
+  it('keeps only as many as the row holds', () => {
+    const many = Array.from({ length: RECENT_COLORS }, (_, n) => `#00000${n}`);
+    const next = withRecentColor(many, '#ffffff');
+    expect(next).toHaveLength(RECENT_COLORS);
+    expect(next[0]).toBe('#ffffff');
+    expect(next).not.toContain(many[RECENT_COLORS - 1]);
+  });
+  it('reads back only colors, each once', () => {
+    expect(readRecentColors(['#AA0000', 'accent', 7, null, '#aa0000', '#12'])).toEqual(['#aa0000']);
+    expect(readRecentColors(undefined)).toEqual([]);
   });
 });
 

@@ -3,8 +3,9 @@ import { AlertSettings, DEFAULT_ALERT_SETTINGS } from '../domain/alerts';
 import type { Birthday } from '../domain/birthdays';
 import type { Clock, ClockMode } from '../domain/clock';
 import type { DurationUnit } from '../domain/days';
+import { type GroupColorMode, readGroupColorMode } from '../domain/groups';
 import type { HolidaySet } from '../domain/holidays';
-import { DEFAULT_THEME, type ThemeChoice, type ThemePreset, readSavedThemes, readTheme } from '../domain/theme';
+import { DEFAULT_THEME, type SavedColors, type ThemeChoice, type ThemePreset, readRecentColors, readSavedColors, withRecentColor, readSavedThemes, readTheme } from '../domain/theme';
 import { DEFAULT_SOUND, DEFAULT_VOLUME, type SoundChoice, readSound, readVolume } from '../domain/sound';
 
 export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -35,6 +36,8 @@ export interface Person {
 export interface Group {
   id: string;
   name: string;
+  /** The group's own color, as hex, or null. */
+  color: string | null;
 }
 
 export interface Field {
@@ -67,8 +70,11 @@ export type NameMode = 'off' | 'first' | 'full';
 export interface AppSettings {
   alerts: AlertSettings;
   holidaySets: Record<HolidaySet, boolean>;
-  /** How the clocks tab is laid out. `columns` is how many clocks sit in a row; `people` and `tasks` are whose loops it shows. */
-  clockList: { nameMode: NameMode; showTime: boolean; columns: number; people: boolean; tasks: boolean };
+  /**
+   * How the clocks tab is laid out. `columns` is how many clocks sit in a row; `people` and `tasks` are whose loops
+   * it shows; `groupColor` is how a person's group color is shown.
+   */
+  clockList: { nameMode: NameMode; showTime: boolean; columns: number; people: boolean; tasks: boolean; groupColor: GroupColorMode };
   /** Whether the People list and the Tasks list draw each loop's ring round its picture. */
   peopleList: { rings: boolean };
   taskList: { rings: boolean };
@@ -77,6 +83,14 @@ export interface AppSettings {
   theme: ThemeChoice;
   /** Themes the user has saved under their own names. */
   savedThemes: ThemePreset[];
+  /** The color editor's palette: a color or nothing in each place. Every color editor shows the same one. */
+  savedColors: SavedColors;
+  /** Colors of their own lately given to people and tasks, as hex, newest first. */
+  recentColors: string[];
+  /** True once a loop has been held down to open it, which retires the line on the Loops screen that says how. */
+  holdHintSeen: boolean;
+  /** The occasion picker: what is written under each face. */
+  occasionList: { nameMode: NameMode };
   /** The sound a press makes, or 'off'. */
   sound: SoundChoice;
   /** How loud a press is, from QUIETEST to LOUDEST. */
@@ -86,15 +100,23 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   alerts: DEFAULT_ALERT_SETTINGS,
   holidaySets: { jewish: true, us: true },
-  clockList: { nameMode: 'first', showTime: true, columns: 5, people: true, tasks: true },
+  clockList: { nameMode: 'first', showTime: true, columns: 5, people: true, tasks: true, groupColor: 'off' },
   peopleList: { rings: true },
   taskList: { rings: true },
   calendar: { birthdays: true, holidays: true },
   theme: DEFAULT_THEME,
   savedThemes: [],
+  savedColors: readSavedColors(undefined),
+  recentColors: [],
+  holdHintSeen: false,
+  occasionList: { nameMode: 'full' },
   sound: DEFAULT_SOUND,
   volume: DEFAULT_VOLUME,
 };
+
+/** A stored choice of what is written under a face, or `fallback` when it is missing or is not one. */
+const readNameMode = (stored: unknown, fallback: NameMode): NameMode =>
+  stored === 'off' || stored === 'first' || stored === 'full' ? stored : fallback;
 
 /** A stored on/off choice, or `fallback` when it is missing or is not one. */
 const readFlag = (stored: unknown, key: string, fallback: boolean): boolean => {
@@ -237,18 +259,21 @@ export async function deletePerson(db: SQLiteDatabase, id: string): Promise<void
 // ---------- groups ----------
 
 export const listGroups = (db: SQLiteDatabase) =>
-  db.getAllAsync<Group>('SELECT id, name FROM groups ORDER BY name COLLATE NOCASE');
+  db.getAllAsync<Group>('SELECT id, name, color FROM groups ORDER BY name COLLATE NOCASE');
 
 export async function createGroup(db: SQLiteDatabase, name: string): Promise<Group> {
-  const existing = await db.getFirstAsync<Group>('SELECT id, name FROM groups WHERE name = ? COLLATE NOCASE', [name]);
+  const existing = await db.getFirstAsync<Group>('SELECT id, name, color FROM groups WHERE name = ? COLLATE NOCASE', [name]);
   if (existing) return existing;
-  const group = { id: newId(), name };
+  const group = { id: newId(), name, color: null };
   await db.runAsync('INSERT INTO groups (id, name) VALUES (?, ?)', [group.id, group.name]);
   return group;
 }
 
 export const renameGroup = (db: SQLiteDatabase, id: string, name: string) =>
   db.runAsync('UPDATE groups SET name = ? WHERE id = ?', [name, id]);
+
+export const setGroupColor = (db: SQLiteDatabase, id: string, color: string | null) =>
+  db.runAsync('UPDATE groups SET color = ? WHERE id = ?', [color, id]);
 
 export const deleteGroup = (db: SQLiteDatabase, id: string) => db.runAsync('DELETE FROM groups WHERE id = ?', [id]);
 
@@ -429,12 +454,16 @@ export async function getSettings(db: SQLiteDatabase): Promise<AppSettings> {
   return {
     alerts: readAlerts(stored.alerts),
     holidaySets: { ...DEFAULT_SETTINGS.holidaySets, ...(stored.holidaySets as object) },
-    clockList: { ...DEFAULT_SETTINGS.clockList, ...(stored.clockList as object) },
+    clockList: { ...DEFAULT_SETTINGS.clockList, ...(stored.clockList as object), groupColor: readGroupColorMode((stored.clockList as { groupColor?: unknown } | undefined)?.groupColor) },
     peopleList: { rings: readFlag(stored.peopleList, 'rings', true) },
     taskList: { rings: readFlag(stored.taskList, 'rings', true) },
     calendar: { ...DEFAULT_SETTINGS.calendar, ...(stored.calendar as object) },
     theme: readTheme(stored.theme),
     savedThemes: readSavedThemes(stored.savedThemes),
+    savedColors: readSavedColors(stored.savedColors),
+    recentColors: readRecentColors(stored.recentColors),
+    holdHintSeen: stored.holdHintSeen === true,
+    occasionList: { nameMode: readNameMode((stored.occasionList as { nameMode?: unknown } | undefined)?.nameMode, 'full') },
     sound: readSound(stored.sound),
     volume: readVolume(stored.volume),
   };
@@ -449,4 +478,12 @@ export async function setSetting<K extends keyof AppSettings>(
     'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     [key, JSON.stringify(value)],
   );
+}
+
+/** Remember a color of their own that a person or task was just saved with. A theme tone, or none, is not remembered. */
+export async function noteColorUsed(db: SQLiteDatabase, color: string | null): Promise<void> {
+  if (!color) return;
+  const recent = (await getSettings(db)).recentColors;
+  const next = withRecentColor(recent, color);
+  if (next !== recent) await setSetting(db, 'recentColors', next);
 }

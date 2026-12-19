@@ -234,19 +234,73 @@ export function readSavedThemes(stored: unknown): ThemePreset[] {
   return out;
 }
 
+/** A stored color, cleaned up, or null when it is not one. */
+function readColor(v: unknown): HSL | null {
+  const c = v as Partial<HSL> | null;
+  if (!c || typeof c.h !== 'number' || typeof c.s !== 'number' || typeof c.l !== 'number') return null;
+  if (![c.h, c.s, c.l].every(Number.isFinite)) return null;
+  return { h: clamp(Math.round(c.h), 0, 360), s: clamp(Math.round(c.s), 0, 100), l: clamp(Math.round(c.l), 0, 100) };
+}
+
 /** Clean up a stored value, falling back to the default when it is not a usable theme. */
 export function readTheme(stored: unknown): ThemeChoice {
-  const color = (v: unknown): HSL | null => {
-    const c = v as Partial<HSL> | null;
-    if (!c || typeof c.h !== 'number' || typeof c.s !== 'number' || typeof c.l !== 'number') return null;
-    if (![c.h, c.s, c.l].every(Number.isFinite)) return null;
-    return { h: clamp(Math.round(c.h), 0, 360), s: clamp(Math.round(c.s), 0, 100), l: clamp(Math.round(c.l), 0, 100) };
-  };
   const s = stored as Partial<ThemeChoice> | null;
-  const ground = color(s?.ground);
-  const accent = color(s?.accent);
+  const ground = readColor(s?.ground);
+  const accent = readColor(s?.accent);
   return ground && accent ? { ground, accent } : DEFAULT_THEME;
 }
+
+// ---------- saved colors ----------
+
+/** The color editor's palette of saved colors: two rows of nine places, each holding a color or nothing. */
+export const PALETTE_COLUMNS = 9;
+export const PALETTE_SIZE = PALETTE_COLUMNS * 2;
+export type SavedColors = (HSL | null)[];
+
+/**
+ * The palette with a color saved into one place, over whatever was there. A color is kept in whole numbers,
+ * as it is read back.
+ */
+export function placeColor(cells: SavedColors, at: number, color: HSL): SavedColors {
+  if (at < 0 || at >= cells.length) return cells;
+  const whole = { h: Math.round(color.h), s: Math.round(color.s), l: Math.round(color.l) };
+  return cells.map((old, i) => (i === at ? whole : old));
+}
+
+/** Where a color is saved when no place was chosen: the first empty one, or the first of all when none is. */
+export const freeCell = (cells: SavedColors): number => Math.max(0, cells.indexOf(null));
+
+/** The saved colors as stored: always every place, empty where nothing usable was stored. */
+export function readSavedColors(stored: unknown): SavedColors {
+  const list = Array.isArray(stored) ? stored : [];
+  return Array.from({ length: PALETTE_SIZE }, (_, i) => readColor(list[i]));
+}
+
+// ---------- recently used colors ----------
+
+/** How many recently used colors the person and task forms offer, in one row. */
+export const RECENT_COLORS = 6;
+const HEX = /^#[0-9a-f]{6}$/;
+
+/**
+ * The recently used colors after one more is used: it goes first, each color is there once, and the oldest
+ * drops off the end. A theme tone ("accent") is not a color of its own and leaves the list as it was.
+ */
+export function withRecentColor(recent: string[], color: string): string[] {
+  const hex = color.toLowerCase();
+  if (!HEX.test(hex)) return recent;
+  return [hex, ...recent.filter((c) => c !== hex)].slice(0, RECENT_COLORS);
+}
+
+/** The recently used colors as stored, cleaned up. */
+export function readRecentColors(stored: unknown): string[] {
+  if (!Array.isArray(stored)) return [];
+  return stored.reduce<string[]>((out, item) => (typeof item === 'string' ? withRecentColorLast(out, item) : out), []);
+}
+const withRecentColorLast = (out: string[], color: string): string[] => {
+  const hex = color.toLowerCase();
+  return HEX.test(hex) && !out.includes(hex) && out.length < RECENT_COLORS ? [...out, hex] : out;
+};
 
 // ---------- colors as text ----------
 

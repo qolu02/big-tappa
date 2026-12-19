@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 /** Bump when the tables change, and add a step to `migrate`. */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 9;
 
 export const PREFABS: { key: string; label: string }[] = [
   { key: 'school', label: 'School' },
@@ -157,6 +157,34 @@ async function upgrade(db: SQLiteDatabase): Promise<void> {
         alert_leads TEXT NOT NULL DEFAULT '[]'
       );
     `);
+  }
+
+  if (version < 8) {
+    // A group's own color, as hex, or null for none. Shown on its people's loops.
+    await db.execAsync('ALTER TABLE groups ADD COLUMN color TEXT;');
+  }
+
+  if (version < 9) {
+    // Occasions: a list of people to reach once, ticked off one by one. One may belong to a holiday on a date
+    // (its name and start day). done_at is when a person was ticked off.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS occasions (
+        id TEXT PRIMARY KEY NOT NULL,
+        holiday_name TEXT,
+        holiday_day TEXT,
+        started_day TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS occasion_people (
+        occasion_id TEXT NOT NULL REFERENCES occasions(id) ON DELETE CASCADE,
+        person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+        done_at INTEGER,
+        PRIMARY KEY (occasion_id, person_id)
+      );
+    `);
+    // A database made new starts with one group, Family, which the occasion picker chooses to begin with.
+    // One that already existed is left as its owner has it.
+    if (version === 0) await db.runAsync('INSERT INTO groups (id, name) VALUES (?, ?)', ['group-family', 'Family']);
   }
 
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

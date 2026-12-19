@@ -154,6 +154,8 @@ import Bell from 'lucide-react-native/icons/bell';
 import Cake from 'lucide-react-native/icons/cake';
 import Calendar from 'lucide-react-native/icons/calendar';
 import Check from 'lucide-react-native/icons/check';
+import CircleDot from 'lucide-react-native/icons/circle-dot';
+import PaintBucket from 'lucide-react-native/icons/paint-bucket';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import Download from 'lucide-react-native/icons/download';
@@ -191,6 +193,8 @@ export const icons = {
   cake: Cake,
   calendar: Calendar,
   check: Check,
+  'group-badge': CircleDot,
+  'group-face': PaintBucket,
   back: ChevronLeft,
   forward: ChevronRight,
   download: Download,

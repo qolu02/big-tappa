@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { BACKUP_FORMAT, type Backup, parseBackup, restoreBackup } from '../backup';
+import { createOccasion, deleteOccasion, getOccasion, listOccasions, setOccasionPersonDone } from '../occasions';
 import { SCHEMA_VERSION, migrate } from '../schema';
 import { clearDoneTasks, getTask, listTaskLoops, listTasks, removeTaskLoop, saveTask, saveTaskLoop, setTaskDone } from '../tasks';
 
@@ -56,14 +57,16 @@ describe('upgrading the database', () => {
     expect(version()).toBe(SCHEMA_VERSION);
     expect(columns('clocks')).toEqual(expect.arrayContaining(['alert_custom', 'alert_leads']));
     expect(columns('people')).toEqual(expect.arrayContaining(['avatar_color', 'avatar_icon']));
+    expect(columns('groups')).toContain('color');
     expect(columns('tasks')).toEqual(expect.arrayContaining(['name', 'done_at', 'has_loop', 'cycle_start', 'alert_leads']));
   });
 
   it('adds tasks to a database from before them, and leaves its loops as they were', async () => {
     const { db, raw, version, columns } = open();
     await migrate(db);
-    // As the last release left it: no tasks table, and someone with a loop.
+    // As version 6 left it: no tasks table, no colors on groups, and someone with a loop.
     raw.exec('DROP TABLE tasks');
+    raw.exec('ALTER TABLE groups DROP COLUMN color');
     raw.exec('PRAGMA user_version = 6');
     raw.exec("INSERT INTO people (id, first_name, created_at, updated_at) VALUES ('p1', 'Ana', 1, 1)");
     raw.exec("INSERT INTO clocks (person_id, amount, unit, mode, cycle_start) VALUES ('p1', 2, 'weeks', 'stayGray', '2026-12-01')");
@@ -72,6 +75,7 @@ describe('upgrading the database', () => {
     await migrate(db);
     expect(version()).toBe(SCHEMA_VERSION);
     expect(columns('tasks')).toContain('has_loop');
+    expect(columns('groups')).toContain('color');
     expect(raw.prepare('SELECT * FROM clocks').all()).toEqual(before);
   });
 
@@ -140,7 +144,7 @@ describe('importing a backup', () => {
 it('upgrades once when asked twice at the same moment', async () => {
   const { db } = open();
   await migrate(db);
-  await db.execAsync('DROP TABLE tasks; PRAGMA user_version = 6');
+  await db.execAsync('DROP TABLE tasks; ALTER TABLE groups DROP COLUMN color; PRAGMA user_version = 6');
   await Promise.all([migrate(db), migrate(db)]);
   expect((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(SCHEMA_VERSION);
   expect(await listTasks(db)).toEqual([]);
@@ -238,6 +242,100 @@ describe('tasks', () => {
     expect(old.ok).toBe(true);
     if (old.ok) await restoreBackup(other.db, old.backup);
     expect(await listTasks(other.db)).toEqual([]);
+  });
+});
+
+describe('occasions', () => {
+  const fresh = async () => {
+    const made = open();
+    await migrate(made.db);
+    for (const id of ['p1', 'p2']) made.raw.exec(`INSERT INTO people (id, first_name, created_at, updated_at) VALUES ('${id}', 'Ana', 1, 1)`);
+    return made;
+  };
+  const christmas = { name: 'Christmas Day', day: '2026-12-25' };
+  const start = (db: SQLiteDatabase, holiday: typeof christmas | null, personIds = ['p1', 'p2']) =>
+    createOccasion(db, { holiday, startedDay: '2026-12-18', personIds, now: 100 });
+
+  it('gives a new database a Family group, and leaves an older one as it was', async () => {
+    const made = open();
+    await migrate(made.db);
+    expect(made.raw.prepare('SELECT name FROM groups').all()).toEqual([{ name: 'Family' }]);
+
+    const older = open();
+    await migrate(older.db);
+    older.raw.exec('DELETE FROM groups; DROP TABLE occasion_people; DROP TABLE occasions; PRAGMA user_version = 8');
+    await migrate(older.db);
+    expect(older.raw.prepare('SELECT name FROM groups').all()).toEqual([]);
+    expect(await listOccasions(older.db)).toEqual([]);
+  });
+
+  it('keeps who is on it and who is ticked', async () => {
+    const { db } = await fresh();
+    const id = await start(db, christmas);
+    await setOccasionPersonDone(db, id, 'p2', 5000);
+    expect(await getOccasion(db, id)).toEqual({
+      id,
+      holidayName: 'Christmas Day',
+      holidayDay: '2026-12-25',
+      startedDay: '2026-12-18',
+      createdAt: 100,
+      people: [{ personId: 'p1', doneAt: null }, { personId: 'p2', doneAt: 5000 }],
+    });
+    await setOccasionPersonDone(db, id, 'p2', null);
+    expect((await getOccasion(db, id))?.people[1].doneAt).toBeNull();
+  });
+
+  it('has one per holiday date, and any number without a holiday', async () => {
+    const { db } = await fresh();
+    const first = await start(db, christmas);
+    expect(await start(db, christmas, ['p1'])).toBe(first);
+    expect(await start(db, { ...christmas, day: '2027-12-25' })).not.toBe(first);
+    await start(db, null);
+    await start(db, null);
+    expect(await listOccasions(db)).toHaveLength(4);
+  });
+
+  it('loses a person who is deleted, and goes once nobody is left on it', async () => {
+    const { db, raw } = await fresh();
+    const id = await start(db, null);
+    raw.exec("DELETE FROM people WHERE id = 'p1'");
+    expect((await getOccasion(db, id))?.people).toEqual([{ personId: 'p2', doneAt: null }]);
+    raw.exec("DELETE FROM people WHERE id = 'p2'");
+    expect(await getOccasion(db, id)).toBeNull();
+    expect(await listOccasions(db)).toEqual([]);
+    expect(raw.prepare('SELECT * FROM occasions').all()).toEqual([]);
+  });
+
+  it('is deleted with its ticks', async () => {
+    const { db, raw } = await fresh();
+    const id = await start(db, null);
+    await deleteOccasion(db, id);
+    expect(await listOccasions(db)).toEqual([]);
+    expect(raw.prepare('SELECT * FROM occasion_people').all()).toEqual([]);
+  });
+
+  it('travels in a backup, and a backup from before occasions still imports', async () => {
+    const { db } = await fresh();
+    const id = await start(db, christmas);
+    await setOccasionPersonDone(db, id, 'p1', 7);
+    const dump = async (table: string) => db.getAllAsync<Record<string, string | number | null>>(`SELECT * FROM ${table}`);
+    const tables = { people: await dump('people'), groups: [], person_groups: [], fields: [], field_values: [], clocks: [], settings: [] };
+
+    const other = await fresh();
+    await restoreBackup(other.db, {
+      format: BACKUP_FORMAT,
+      version: 4,
+      exportedAt: '',
+      tables: { ...tables, tasks: [], occasions: await dump('occasions'), occasion_people: await dump('occasion_people') },
+      photos: {},
+    });
+    expect((await getOccasion(other.db, id))?.people).toEqual([{ personId: 'p1', doneAt: 7 }, { personId: 'p2', doneAt: null }]);
+
+    // An older backup has no occasions: importing it replaces everything, so the occasions go too.
+    const old = parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 3, exportedAt: '', tables: { ...tables, tasks: [] }, photos: {} }));
+    expect(old.ok).toBe(true);
+    if (old.ok) await restoreBackup(other.db, old.backup);
+    expect(await listOccasions(other.db)).toEqual([]);
   });
 });
 
